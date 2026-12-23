@@ -1,6 +1,7 @@
 // @ts-check
 import { defineConfig } from "astro/config";
 
+import { unified } from "@astrojs/markdown-remark";
 import sitemap from "@astrojs/sitemap";
 import svelte from "@astrojs/svelte";
 import icons from "unplugin-icons/vite";
@@ -16,8 +17,21 @@ import { rehypeRewriteUrl } from "./src/markdownPlugins";
 
 import { transformerNotationDiff, transformerNotationHighlight } from "@shikijs/transformers";
 
-const icoAstro = icons({ compiler: "astro" }),
-	icoSv = icons({ compiler: "svelte" });
+const icoAstro = /** @type {any} */ (icons({ compiler: "astro" }));
+const icoSv = /** @type {any} */ (icons({ compiler: "svelte" }));
+
+/**
+ * Invoke either function-style or Vite 8 object-style (`{ filter, handler }`) load hook.
+ * @param {any} plugin
+ * @param {any} ctx
+ * @param {string} id
+ */
+function invokeLoad(plugin, ctx, id) {
+	const hook = plugin?.load;
+	if (typeof hook === "function") return hook.call(ctx, id);
+	if (hook && typeof hook.handler === "function") return hook.handler.call(ctx, id);
+	return null;
+}
 
 // https://astro.build/config
 export default defineConfig({
@@ -25,33 +39,39 @@ export default defineConfig({
 	integrations: [sitemap(), svelte()],
 	markdown: {
 		syntaxHighlight: false,
-		remarkPlugins: [[remarkFrontmatter, ["toml", "yaml"]], remarkMath],
-		rehypePlugins: [
-			[
-				rehypeShiki,
-				{
-					theme: "vitesse-light",
-					transformers: [transformerNotationDiff(), transformerNotationHighlight()],
-				},
+		processor: unified({
+			remarkPlugins: [[remarkFrontmatter, ["toml", "yaml"]], remarkMath],
+			rehypePlugins: [
+				[
+					rehypeShiki,
+					{
+						theme: "vitesse-light",
+						transformers: [transformerNotationDiff(), transformerNotationHighlight()],
+					},
+				],
+				rehypeKatex,
+				rehypeRewriteUrl,
+				rehypeSlug,
+				[rehypeAutolinkHeadings, { behavior: "prepend" }],
 			],
-			rehypeKatex,
-			rehypeRewriteUrl,
-			rehypeSlug,
-			[rehypeAutolinkHeadings, { behavior: "prepend" }],
-		],
+		}),
 	},
 	vite: {
 		plugins: [
 			tailwindcss(),
 			{
-				name: "unplugin-icon-autofit",
 				...icoSv,
-				async load(id) {
-					return await (id.endsWith(".svelte")
-						? // @ts-ignore
-						  icoSv.load(id)
-						: // @ts-ignore
-						  icoAstro.load(id));
+				name: "unplugin-icon-autofit",
+				load: {
+					filter: icoSv?.load?.filter,
+					/** @param {string} id */
+					async handler(id) {
+						return await invokeLoad(
+							id.endsWith(".svelte") ? icoSv : icoAstro,
+							this,
+							id
+						);
+					},
 				},
 			},
 		],

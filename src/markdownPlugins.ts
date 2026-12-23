@@ -19,7 +19,7 @@ export function rehypeRewriteUrl() {
 				node.properties.href = resolved;
 				if (resolved.match(/^(http|https):\/\//)) {
 					node.properties.target = "_blank";
-					node.properties.rel = "noreferrer noopener";
+					node.properties.rel = ["noreferrer", "noopener"];
 				}
 			} else if (node.tagName === "img") {
 				const src = node.properties.src;
