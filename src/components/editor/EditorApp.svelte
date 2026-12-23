@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onDestroy, onMount } from "svelte";
+	import AssetsPanel from "./AssetsPanel.svelte";
 	import CommitModal from "./CommitModal.svelte";
 	import "./editor.css";
 	import {
@@ -8,9 +9,11 @@
 		getFileContent,
 		GitHubApiError,
 		listBlogFiles,
+		listStaticAssets,
 		putFileContent,
+		sortRepoAssets,
 		sortRepoFiles,
-		uploadBinaryFile,
+		uploadStaticAsset,
 		verifyAuth,
 	} from "./githubApi";
 	import MonacoHost from "./MonacoHost.svelte";
@@ -38,7 +41,9 @@
 		GitHubConfig,
 		LocalDraft,
 		OpenTab,
+		RepoAssetItem,
 		RepoFileItem,
+		StaticAssetScope,
 		ToastItem,
 		ViewMode,
 	} from "./types";
@@ -51,7 +56,15 @@
 	let loadingFiles = $state(false);
 	let filesError = $state<string | null>(null);
 	let searchQuery = $state("");
-	let sidebarFilter = $state<"all" | "drafts">("all");
+	let sidebarMode = $state<"files" | "drafts" | "assets">("files");
+
+	let repoAssets = $state<RepoAssetItem[]>([]);
+	let loadingAssets = $state(false);
+	let assetsLoaded = $state(false);
+	let assetsError = $state<string | null>(null);
+	let uploadingAssets = $state(false);
+	let deleteAssetTarget = $state<RepoAssetItem | null>(null);
+	let deletingAsset = $state(false);
 
 	let tabs = $state<OpenTab[]>([]);
 	let activePath = $state<string | null>(null);
@@ -141,7 +154,7 @@
 	const filteredFiles = $derived.by(() => {
 		const q = searchQuery.trim().toLowerCase();
 		return mergedFiles.filter((f) => {
-			if (sidebarFilter === "drafts") {
+			if (sidebarMode === "drafts") {
 				const tab = tabs.find((t) => t.path === f.path);
 				const dirty = Boolean(drafts[f.path]) || (tab ? isTabDirty(tab) : false) || Boolean(f.isNew);
 				if (!dirty) return false;
@@ -196,6 +209,57 @@
 		} finally {
 			loadingFiles = false;
 		}
+	}
+
+	async function refreshAssets(silent = false) {
+		loadingAssets = true;
+		assetsError = null;
+		syncState = "syncing";
+		try {
+			const list = await listStaticAssets(effectiveConfig);
+			repoAssets = list;
+			assetsLoaded = true;
+			syncState = "idle";
+			if (!silent) {
+				pushToast("success", `已同步 ${list.length} 个静态文件`);
+			}
+		} catch (err) {
+			syncState = "error";
+			const msg = err instanceof Error ? err.message : "加载静态资产失败";
+			assetsError = msg;
+			if (!silent) pushToast("error", msg, 5500);
+		} finally {
+			loadingAssets = false;
+		}
+	}
+
+	function switchSidebarMode(mode: "files" | "drafts" | "assets") {
+		if (prefs.sidebarOpen && sidebarMode === mode) {
+			updatePrefs({ sidebarOpen: false });
+			return;
+		}
+		sidebarMode = mode;
+		updatePrefs({ sidebarOpen: true });
+		if (mode === "assets" && !assetsLoaded && !loadingAssets) {
+			void refreshAssets(true);
+		}
+	}
+
+	function cacheLocalAssetBlob(publicUrl: string, file: File) {
+		const prev = localAssetMap.get(publicUrl);
+		if (prev) URL.revokeObjectURL(prev);
+		const blobUrl = URL.createObjectURL(file);
+		localAssetMap.set(publicUrl, blobUrl);
+		localAssetVersion++;
+	}
+
+	function upsertRepoAsset(item: RepoAssetItem) {
+		const exists = repoAssets.some((a) => a.path === item.path);
+		repoAssets = sortRepoAssets(
+			exists
+				? repoAssets.map((a) => (a.path === item.path ? item : a))
+				: [item, ...repoAssets],
+		);
 	}
 
 	async function hydrateOAuthToken(): Promise<boolean> {
@@ -570,30 +634,27 @@
 		for (const file of files) {
 			try {
 				pushToast("info", `正在上传 ${file.name || "剪贴板图片"}...`, 2500);
-				const uploaded = await uploadBinaryFile(effectiveConfig, file);
+				const uploaded = await uploadStaticAsset(effectiveConfig, file, {
+					scope: "assets",
+					convertWebp: true,
+				});
 
 				// Keep local object URL so Live Preview renders the image immediately before R2 sync
-				if (file.type.startsWith("image/")) {
-					const blobUrl = URL.createObjectURL(file);
-					localAssetMap.set(uploaded.markdownUrl, blobUrl);
-					localAssetVersion++;
+				if (uploaded.isImage || file.type.startsWith("image/")) {
+					cacheLocalAssetBlob(uploaded.publicUrl, file);
 				}
+				upsertRepoAsset(uploaded);
 
-				const alt = (file.name || "image")
+				const alt = (file.name || uploaded.name)
 					.replace(/\.[^.]+$/, "")
 					.replace(/[[\]]/g, "");
-				const isImg = file.type.startsWith("image/") || /\.(png|jpe?g|webp|gif|svg|avif|bmp)$/i.test(uploaded.filename);
 				snippets.push(
-					isImg
-						? `![${alt}](${uploaded.markdownUrl})`
-						: `[${file.name || uploaded.filename}](${uploaded.markdownUrl})`,
+					uploaded.isImage
+						? `![${alt}](${uploaded.publicUrl})`
+						: `[${file.name || uploaded.name}](${uploaded.publicUrl})`,
 				);
 
-				pushToast(
-					"success",
-					`已上传至 ${uploaded.path}`,
-					4000,
-				);
+				pushToast("success", `已上传至 ${uploaded.path}`, 4000);
 			} catch (err) {
 				syncState = "error";
 				const msg = err instanceof Error ? err.message : "上传失败";
@@ -606,6 +667,156 @@
 		}
 		if (syncState === "uploading") {
 			syncState = "idle";
+		}
+	}
+
+	async function handleUploadAssetsFromPanel(
+		files: File[],
+		options: { scope: StaticAssetScope; convertWebp: boolean },
+	) {
+		if (!files.length) return;
+		if (!effectiveConfig.token.trim()) {
+			pushToast("warning", "上传静态文件请先登录 GitHub 或配置 Token。");
+			settingsOpen = true;
+			return;
+		}
+
+		uploadingAssets = true;
+		syncState = "uploading";
+		try {
+			for (const file of files) {
+				try {
+					pushToast("info", `正在上传 ${file.name}...`, 2200);
+					const uploaded = await uploadStaticAsset(effectiveConfig, file, {
+						scope: options.scope,
+						convertWebp: options.convertWebp,
+					});
+					if (uploaded.isImage || file.type.startsWith("image/")) {
+						cacheLocalAssetBlob(uploaded.publicUrl, file);
+					}
+					upsertRepoAsset(uploaded);
+					assetsLoaded = true;
+					pushToast("success", `已上传 ${uploaded.relPath}`, 3500);
+				} catch (err) {
+					syncState = "error";
+					const msg = err instanceof Error ? err.message : "上传失败";
+					pushToast("error", `上传 ${file.name} 失败：${msg}`, 6000);
+				}
+			}
+		} finally {
+			uploadingAssets = false;
+			if (syncState === "uploading") {
+				syncState = "idle";
+			}
+		}
+	}
+
+	function handleInsertAsset(asset: RepoAssetItem) {
+		if (!activeTab) {
+			pushToast("warning", "请先打开一篇文章。");
+			return;
+		}
+		const alt = asset.name.replace(/\.[^.]+$/, "").replace(/[[\]]/g, "");
+		const snippet = asset.isImage
+			? `![${alt}](${asset.publicUrl})`
+			: `[${asset.name}](${asset.publicUrl})`;
+		monacoHost?.insertAtCursor(snippet);
+		pushToast("success", `已插入 ${asset.name}`, 2500);
+	}
+
+	function setActivePostHeader(url: string) {
+		if (!activeTab) {
+			pushToast("warning", "请先打开一篇文章。");
+			return;
+		}
+
+		const formattedValue = /[\s"'#]/.test(url) ? JSON.stringify(url) : url;
+		const headerLine = `header: ${formattedValue}`;
+		const source = activeTab.content;
+		const eol = source.includes("\r\n") ? "\r\n" : "\n";
+		const fmMatch = source.match(/^---\r?\n([\s\S]*?)\r?\n---(?=\r?\n|$)/);
+
+		let nextContent: string;
+		if (fmMatch) {
+			const fmLines = fmMatch[1].split(/\r?\n/);
+			const existingIdx = fmLines.findIndex((line) => /^header\s*:/.test(line));
+			if (existingIdx !== -1) {
+				fmLines[existingIdx] = headerLine;
+			} else {
+				const dateIdx = fmLines.findIndex((line) => /^date\s*:/.test(line));
+				const titleIdx = fmLines.findIndex((line) => /^title\s*:/.test(line));
+				const insertAfter = dateIdx !== -1 ? dateIdx : titleIdx;
+				if (insertAfter !== -1) {
+					fmLines.splice(insertAfter + 1, 0, headerLine);
+				} else {
+					fmLines.push(headerLine);
+				}
+			}
+			nextContent = `---${eol}${fmLines.join(eol)}${eol}---${source.slice(fmMatch[0].length)}`;
+		} else {
+			nextContent = `---${eol}${headerLine}${eol}---${eol}${eol}${source}`;
+		}
+
+		handleEditorChange(nextContent);
+		pushToast("success", "已设为文章头图", 2500);
+	}
+
+	async function handleCopyAssetUrl(asset: RepoAssetItem) {
+		try {
+			await navigator.clipboard.writeText(asset.publicUrl);
+			pushToast("success", "已复制链接", 2200);
+		} catch {
+			const textarea = document.createElement("textarea");
+			textarea.value = asset.publicUrl;
+			textarea.style.position = "fixed";
+			textarea.style.opacity = "0";
+			document.body.appendChild(textarea);
+			textarea.select();
+			document.execCommand("copy");
+			document.body.removeChild(textarea);
+			pushToast("success", "已复制链接", 2200);
+		}
+	}
+
+	function promptDeleteAsset(asset: RepoAssetItem) {
+		deleteAssetTarget = asset;
+	}
+
+	async function confirmDeleteAsset() {
+		if (!deleteAssetTarget) return;
+		const target = deleteAssetTarget;
+
+		if (!effectiveConfig.token.trim()) {
+			deleteAssetTarget = null;
+			pushToast("warning", "删除文件请先登录 GitHub 或配置 Token。");
+			settingsOpen = true;
+			return;
+		}
+
+		deletingAsset = true;
+		syncState = "syncing";
+		try {
+			await deleteRepoFile(effectiveConfig, {
+				path: target.path,
+				sha: target.sha,
+				message: `assets(${target.scope}): delete ${target.relPath}`,
+			});
+			repoAssets = repoAssets.filter((a) => a.path !== target.path);
+			const cachedBlob = localAssetMap.get(target.publicUrl);
+			if (cachedBlob) {
+				URL.revokeObjectURL(cachedBlob);
+				localAssetMap.delete(target.publicUrl);
+				localAssetVersion++;
+			}
+			deleteAssetTarget = null;
+			syncState = "idle";
+			pushToast("success", `已删除 ${target.relPath}`, 3500);
+		} catch (err) {
+			syncState = "error";
+			const msg = err instanceof Error ? err.message : "删除文件失败";
+			pushToast("error", msg, 6000);
+		} finally {
+			deletingAsset = false;
 		}
 	}
 
@@ -631,8 +842,12 @@
 		saveEditorPrefs(prefs);
 
 		if (repoChanged) {
+			assetsLoaded = false;
 			void refreshAuthStatus();
 			void refreshFiles();
+			if (sidebarMode === "assets") {
+				void refreshAssets(true);
+			}
 		} else {
 			pushToast("success", "编辑器设置已保存");
 		}
@@ -977,19 +1192,12 @@
 				<button
 					type="button"
 					class="relative flex h-9 w-9 items-center justify-center rounded transition-colors"
-					style={prefs.sidebarOpen && sidebarFilter === "all"
+					style={prefs.sidebarOpen && sidebarMode === "files"
 						? "color: var(--vsc-text-strong); background: var(--vsc-selected); box-shadow: inset 2px 0 0 var(--vsc-accent);"
 						: "color: var(--vsc-muted);"}
 					title="资源管理器 (Ctrl+B)"
 					aria-label="资源管理器"
-					onclick={() => {
-						if (prefs.sidebarOpen && sidebarFilter === "all") {
-							updatePrefs({ sidebarOpen: false });
-						} else {
-							sidebarFilter = "all";
-							updatePrefs({ sidebarOpen: true });
-						}
-					}}
+					onclick={() => switchSidebarMode("files")}
 				>
 					<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
 						<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
@@ -999,19 +1207,12 @@
 				<button
 					type="button"
 					class="relative flex h-9 w-9 items-center justify-center rounded transition-colors"
-					style={prefs.sidebarOpen && sidebarFilter === "drafts"
+					style={prefs.sidebarOpen && sidebarMode === "drafts"
 						? "color: var(--vsc-text-strong); background: var(--vsc-selected); box-shadow: inset 2px 0 0 var(--vsc-accent);"
 						: "color: var(--vsc-muted);"}
 					title="本地未提交更改 / 草稿"
 					aria-label="本地未提交更改 / 草稿"
-					onclick={() => {
-						if (prefs.sidebarOpen && sidebarFilter === "drafts") {
-							updatePrefs({ sidebarOpen: false });
-						} else {
-							sidebarFilter = "drafts";
-							updatePrefs({ sidebarOpen: true });
-						}
-					}}
+					onclick={() => switchSidebarMode("drafts")}
 				>
 					<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
 						<circle cx="6" cy="6" r="2.5" />
@@ -1031,6 +1232,23 @@
 
 				<button
 					type="button"
+					class="relative flex h-9 w-9 items-center justify-center rounded transition-colors"
+					style={prefs.sidebarOpen && sidebarMode === "assets"
+						? "color: var(--vsc-text-strong); background: var(--vsc-selected); box-shadow: inset 2px 0 0 var(--vsc-accent);"
+						: "color: var(--vsc-muted);"}
+					title="静态资产"
+					aria-label="静态资产"
+					onclick={() => switchSidebarMode("assets")}
+				>
+					<svg class="h-5 w-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+						<rect x="3" y="4" width="18" height="16" rx="2" />
+						<circle cx="8.5" cy="9.5" r="1.5" />
+						<path d="m21 15-4.5-4.5a1.5 1.5 0 0 0-2.12 0L6 19" />
+					</svg>
+				</button>
+
+				<button
+					type="button"
 					class="flex h-9 w-9 items-center justify-center rounded transition-colors hover:opacity-80"
 					style="color: var(--vsc-muted);"
 					title="上传图片或附件"
@@ -1046,12 +1264,12 @@
 					type="button"
 					class="flex h-9 w-9 items-center justify-center rounded transition-colors hover:opacity-80"
 					style="color: var(--vsc-muted);"
-					title="刷新远端文章列表"
-					aria-label="刷新远端文章列表"
-					onclick={() => refreshFiles()}
+					title={sidebarMode === "assets" ? "刷新静态资产列表" : "刷新远端文章列表"}
+					aria-label={sidebarMode === "assets" ? "刷新静态资产列表" : "刷新远端文章列表"}
+					onclick={() => (sidebarMode === "assets" ? refreshAssets() : refreshFiles())}
 				>
 					<svg
-						class="h-4.5 w-4.5 {loadingFiles ? 'animate-spin' : ''}"
+						class="h-4.5 w-4.5 {loadingFiles || loadingAssets ? 'animate-spin' : ''}"
 						viewBox="0 0 24 24"
 						fill="none"
 						stroke="currentColor"
@@ -1093,12 +1311,30 @@
 			</div>
 		</nav>
 
-		<!-- EXPLORER SIDEBAR -->
+		<!-- EXPLORER / ASSETS SIDEBAR -->
 		{#if prefs.sidebarOpen}
 			<aside
-				class="flex w-64 shrink-0 flex-col border-r"
+				class="flex shrink-0 flex-col border-r {sidebarMode === 'assets' ? 'w-80' : 'w-64'}"
 				style="background: var(--vsc-sidebar); border-color: var(--vsc-border);"
 			>
+				{#if sidebarMode === "assets"}
+					<AssetsPanel
+						assets={repoAssets}
+						loading={loadingAssets}
+						uploading={uploadingAssets}
+						error={assetsError}
+						hasActivePost={Boolean(activeTab)}
+						canWrite={Boolean(effectiveConfig.token.trim())}
+						localAssetMap={reactiveAssetMap}
+						onrefresh={() => refreshAssets()}
+						onupload={handleUploadAssetsFromPanel}
+						oninsert={handleInsertAsset}
+						onsetheader={(asset) => setActivePostHeader(asset.publicUrl)}
+						oncopy={handleCopyAssetUrl}
+						ondelete={promptDeleteAsset}
+						onopensettings={() => (settingsOpen = true)}
+					/>
+				{:else}
 				<!-- Sidebar Header -->
 				<div
 					class="flex h-9 shrink-0 items-center justify-between border-b px-3"
@@ -1108,7 +1344,7 @@
 						class="text-[11px] font-semibold uppercase tracking-wider"
 						style="color: var(--vsc-muted);"
 					>
-						{sidebarFilter === "drafts" ? `本地草稿 (${draftCount})` : "文章列表"}
+						{sidebarMode === "drafts" ? `本地草稿 (${draftCount})` : "文章列表"}
 					</span>
 					<div class="flex items-center gap-1">
 						<button
@@ -1213,7 +1449,7 @@
 						</div>
 					{:else if filteredFiles.length === 0}
 						<div class="px-3 py-6 text-center text-xs" style="color: var(--vsc-muted);">
-							{sidebarFilter === "drafts" ? "暂无本地未提交草稿" : "没有匹配的文章"}
+							{sidebarMode === "drafts" ? "暂无本地未提交草稿" : "没有匹配的文章"}
 						</div>
 					{:else}
 						{#each filteredFiles as file (file.path)}
@@ -1278,6 +1514,7 @@
 						{/each}
 					{/if}
 				</div>
+				{/if}
 			</aside>
 		{/if}
 
@@ -1723,6 +1960,61 @@
 						onclick={confirmDeleteFile}
 					>
 						{deleting ? "正在删除..." : "确认删除"}
+					</button>
+				</div>
+			</div>
+		</div>
+	{/if}
+
+	<!-- DELETE ASSET CONFIRMATION MODAL -->
+	{#if deleteAssetTarget}
+		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
+		<div
+			class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
+			role="dialog"
+			aria-modal="true"
+			tabindex="-1"
+			onkeydown={(e) => {
+				if (e.key === "Escape" && !deletingAsset) deleteAssetTarget = null;
+			}}
+			onclick={(e) => {
+				if (e.target === e.currentTarget && !deletingAsset) deleteAssetTarget = null;
+			}}
+		>
+			<div
+				class="w-full max-w-sm rounded-lg border p-5 shadow-2xl"
+				style="background: var(--vsc-sidebar); border-color: var(--vsc-border); color: var(--vsc-text);"
+			>
+				<h3 class="text-sm font-semibold" style="color: var(--vsc-text-strong);">
+					确认删除静态文件？
+				</h3>
+				<p class="mt-2 text-xs leading-relaxed" style="color: var(--vsc-muted);">
+					将从 <code class="font-mono">{config.branch}</code> 分支删除
+					<code class="font-mono break-all">{deleteAssetTarget.path}</code>
+					{#if deleteAssetTarget.scope === "assets"}
+						，R2 中的对应文件也会同步删除。
+					{:else}
+						。
+					{/if}
+				</p>
+				<div class="mt-4 flex justify-end gap-2">
+					<button
+						type="button"
+						disabled={deletingAsset}
+						class="rounded border px-3 py-1.5 text-xs"
+						style="border-color: var(--vsc-border); color: var(--vsc-text);"
+						onclick={() => (deleteAssetTarget = null)}
+					>
+						取消
+					</button>
+					<button
+						type="button"
+						disabled={deletingAsset}
+						class="rounded px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
+						style="background: var(--vsc-danger);"
+						onclick={confirmDeleteAsset}
+					>
+						{deletingAsset ? "正在删除..." : "确认删除"}
 					</button>
 				</div>
 			</div>

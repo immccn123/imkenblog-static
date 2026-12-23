@@ -1,0 +1,44 @@
+name: Sync assets/ to Cloudflare R2
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "assets/**"
+      - "!assets/README.md"
+  workflow_dispatch:
+
+concurrency:
+  group: sync-assets-r2
+  cancel-in-progress: false
+
+jobs:
+  sync-assets:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Sync assets/ directory with R2
+        env:
+          R2_KEY: ${{ secrets.R2_KEY }}
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID || '1f757016696a9eaa7fbfd765fa4c4d1f' }}
+          R2_BUCKET: ${{ vars.R2_BUCKET || 'imken-blog-static' }}
+          PUBLIC_MEDIA_BASE_URL: ${{ vars.PUBLIC_MEDIA_BASE_URL || 'https://blog-sa.imken.moe' }}
+        run: node scripts/sync-assets.mjs

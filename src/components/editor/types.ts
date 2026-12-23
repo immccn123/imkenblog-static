@@ -29,6 +29,19 @@ export interface RepoFileItem {
 	isNew?: boolean;
 }
 
+export type StaticAssetScope = "assets" | "public";
+
+export interface RepoAssetItem {
+	path: string;
+	relPath: string;
+	name: string;
+	scope: StaticAssetScope;
+	sha: string;
+	size: number;
+	isImage: boolean;
+	publicUrl: string;
+}
+
 export interface OpenTab {
 	path: string;
 	name: string;

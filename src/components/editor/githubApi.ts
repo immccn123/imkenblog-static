@@ -1,4 +1,11 @@
-import type { AuthStatus, GitHubConfig, RepoFileItem } from "./types";
+import { MEDIA_BASE_URL } from "../../consts";
+import type {
+	AuthStatus,
+	GitHubConfig,
+	RepoAssetItem,
+	RepoFileItem,
+	StaticAssetScope,
+} from "./types";
 
 const API_BASE = "https://api.github.com";
 const CHUNK_SIZE = 0x8000;
@@ -410,5 +417,368 @@ export async function uploadBinaryFile(
 		markdownUrl: `/${uploadsDir}/${filename}`,
 		sha: data.content.sha,
 		commitUrl: data.commit.html_url,
+	};
+}
+
+const IMAGE_EXT_RE = /\.(png|jpe?g|webp|gif|svg|avif|bmp|ico)$/i;
+const WEBP_CONVERTIBLE_TYPES = new Set([
+	"image/png",
+	"image/jpeg",
+	"image/bmp",
+	"image/webp",
+]);
+
+function encodeSegments(relPath: string): string {
+	return relPath
+		.replace(/^\/+/, "")
+		.split("/")
+		.filter(Boolean)
+		.map((segment) => encodeURIComponent(segment))
+		.join("/");
+}
+
+export function isImageFilename(name: string): boolean {
+	return IMAGE_EXT_RE.test(name);
+}
+
+export function buildAssetPublicUrl(scope: StaticAssetScope, relPath: string): string {
+	const encoded = encodeSegments(relPath);
+	if (scope === "assets") {
+		return `${MEDIA_BASE_URL.replace(/\/+$/, "")}/${encoded}`;
+	}
+	return `/${encoded}`;
+}
+
+export function sortRepoAssets(items: RepoAssetItem[]): RepoAssetItem[] {
+	return [...items].sort((a, b) => {
+		if (a.scope !== b.scope) {
+			return a.scope === "assets" ? -1 : 1;
+		}
+		return b.relPath.localeCompare(a.relPath, "zh-CN", { numeric: true });
+	});
+}
+
+interface GitHubTreeEntry {
+	path: string;
+	mode: string;
+	type: string;
+	sha: string;
+	size?: number;
+}
+
+interface GitHubTreeResponse {
+	sha: string;
+	tree: GitHubTreeEntry[];
+	truncated?: boolean;
+}
+
+export async function listStaticAssets(config: GitHubConfig): Promise<RepoAssetItem[]> {
+	const endpoint = `/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/git/trees/${encodeURIComponent(config.branch)}?recursive=1`;
+
+	let data: GitHubTreeResponse;
+	try {
+		data = await githubFetch<GitHubTreeResponse>(config, endpoint);
+	} catch (err) {
+		if (err instanceof GitHubApiError && (err.status === 404 || err.status === 409)) {
+			return [];
+		}
+		throw err;
+	}
+
+	const items: RepoAssetItem[] = [];
+	for (const entry of data.tree ?? []) {
+		if (entry.type !== "blob") continue;
+
+		let scope: StaticAssetScope | null = null;
+		let relPath = "";
+		if (entry.path.startsWith("assets/")) {
+			scope = "assets";
+			relPath = entry.path.slice("assets/".length);
+		} else if (entry.path.startsWith("public/")) {
+			scope = "public";
+			relPath = entry.path.slice("public/".length);
+		} else {
+			continue;
+		}
+
+		if (!relPath) continue;
+		const name = relPath.split("/").pop() || relPath;
+		const lowerName = name.toLowerCase();
+		if (name === ".gitkeep" || lowerName === ".ds_store") continue;
+		if (scope === "assets" && lowerName === "readme.md") continue;
+
+		items.push({
+			path: entry.path,
+			relPath,
+			name,
+			scope,
+			sha: entry.sha,
+			size: entry.size ?? 0,
+			isImage: isImageFilename(name),
+			publicUrl: buildAssetPublicUrl(scope, relPath),
+		});
+	}
+
+	return sortRepoAssets(items);
+}
+
+async function decodeImageForCanvas(file: File): Promise<{
+	source: CanvasImageSource;
+	width: number;
+	height: number;
+	cleanup: () => void;
+} | null> {
+	if (typeof createImageBitmap === "function") {
+		try {
+			const bitmap = await createImageBitmap(file);
+			if (bitmap.width > 0 && bitmap.height > 0) {
+				return {
+					source: bitmap,
+					width: bitmap.width,
+					height: bitmap.height,
+					cleanup: () => bitmap.close(),
+				};
+			}
+			bitmap.close();
+		} catch {
+			// Fall back to HTMLImageElement below
+		}
+	}
+
+	if (typeof Image === "undefined" || typeof URL === "undefined") {
+		return null;
+	}
+
+	const objectUrl = URL.createObjectURL(file);
+	try {
+		const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+			const el = new Image();
+			el.onload = () => resolve(el);
+			el.onerror = () => reject(new Error("Image decode failed"));
+			el.src = objectUrl;
+		});
+		const width = img.naturalWidth || img.width;
+		const height = img.naturalHeight || img.height;
+		if (width <= 0 || height <= 0) {
+			URL.revokeObjectURL(objectUrl);
+			return null;
+		}
+		return {
+			source: img,
+			width,
+			height,
+			cleanup: () => URL.revokeObjectURL(objectUrl),
+		};
+	} catch {
+		URL.revokeObjectURL(objectUrl);
+		return null;
+	}
+}
+
+async function tryConvertToWebp(
+	file: File,
+	quality = 0.85,
+): Promise<{ blob: Blob; converted: boolean }> {
+	if (typeof document === "undefined" || !WEBP_CONVERTIBLE_TYPES.has(file.type.toLowerCase())) {
+		return { blob: file, converted: false };
+	}
+
+	const decoded = await decodeImageForCanvas(file);
+	if (!decoded) {
+		return { blob: file, converted: false };
+	}
+
+	try {
+		const canvas = document.createElement("canvas");
+		canvas.width = decoded.width;
+		canvas.height = decoded.height;
+		const ctx = canvas.getContext("2d");
+		if (!ctx) {
+			return { blob: file, converted: false };
+		}
+
+		ctx.drawImage(decoded.source, 0, 0);
+		const webpBlob = await new Promise<Blob | null>((resolve) => {
+			canvas.toBlob((blob) => resolve(blob), "image/webp", quality);
+		});
+
+		if (
+			webpBlob &&
+			webpBlob.type === "image/webp" &&
+			webpBlob.size > 0 &&
+			webpBlob.size < file.size
+		) {
+			return { blob: webpBlob, converted: true };
+		}
+
+		return { blob: file, converted: false };
+	} catch {
+		return { blob: file, converted: false };
+	} finally {
+		decoded.cleanup();
+	}
+}
+
+async function computeShortHash(buffer: ArrayBuffer): Promise<string> {
+	if (typeof crypto !== "undefined" && crypto.subtle) {
+		const digest = await crypto.subtle.digest("SHA-256", buffer);
+		const bytes = new Uint8Array(digest);
+		let hex = "";
+		for (let i = 0; i < 6; i++) {
+			hex += bytes[i].toString(16).padStart(2, "0");
+		}
+		return hex;
+	}
+
+	const bytes = new Uint8Array(buffer);
+	let h1 = 0x811c9dc5;
+	let h2 = 0x01000193;
+	for (let i = 0; i < bytes.length; i++) {
+		h1 = Math.imul(h1 ^ bytes[i], 0x01000193);
+		h2 = Math.imul(h2 ^ bytes[i], 0x85ebca6b);
+	}
+	return (
+		(h1 >>> 0).toString(16).padStart(8, "0") +
+		(h2 >>> 0).toString(16).padStart(4, "0").slice(0, 4)
+	);
+}
+
+function inferExtension(filename: string, mimeType: string, convertedWebp: boolean): string {
+	if (convertedWebp) return "webp";
+	const extMatch = filename.match(/\.([a-zA-Z0-9]{1,10})$/);
+	if (extMatch) return extMatch[1].toLowerCase();
+
+	const mimeMap: Record<string, string> = {
+		"image/png": "png",
+		"image/jpeg": "jpg",
+		"image/webp": "webp",
+		"image/gif": "gif",
+		"image/svg+xml": "svg",
+		"image/avif": "avif",
+		"image/bmp": "bmp",
+		"image/x-icon": "ico",
+		"image/vnd.microsoft.icon": "ico",
+		"application/pdf": "pdf",
+		"application/zip": "zip",
+		"text/plain": "txt",
+	};
+	return mimeMap[mimeType.toLowerCase()] ?? (mimeType.startsWith("image/") ? "png" : "bin");
+}
+
+function sanitizeAssetFilename(originalName: string, fallbackBase: string, ext: string): string {
+	const rawBase = originalName
+		.replace(/\.[^.]+$/, "")
+		.trim()
+		.replace(/[\\/:*?"<>|\u0000-\u001f]+/g, "-")
+		.replace(/\s+/g, "-")
+		.replace(/^-+|-+$/g, "")
+		.slice(0, 80);
+
+	const base = rawBase || fallbackBase;
+	return ext ? `${base}.${ext}` : base;
+}
+
+export interface UploadStaticAssetOptions {
+	scope?: StaticAssetScope;
+	folder?: string;
+	convertWebp?: boolean;
+}
+
+export async function uploadStaticAsset(
+	config: GitHubConfig,
+	file: File,
+	options: UploadStaticAssetOptions = {},
+): Promise<RepoAssetItem> {
+	if (!config.token.trim()) {
+		throw new GitHubApiError(401, "上传静态资源需要先登录 GitHub 或配置 Token。");
+	}
+
+	const scope: StaticAssetScope = options.scope ?? "assets";
+	const folder = (options.folder ?? "")
+		.trim()
+		.replace(/^\/+|\/+$/g, "")
+		.split("/")
+		.filter((seg) => seg && seg !== "." && seg !== "..")
+		.join("/");
+
+	const shouldConvertWebp = options.convertWebp !== false;
+	const { blob: finalBlob, converted } = shouldConvertWebp
+		? await tryConvertToWebp(file, 0.85)
+		: { blob: file, converted: false };
+
+	const buffer = await finalBlob.arrayBuffer();
+	const shortHash = await computeShortHash(buffer);
+	const ext = inferExtension(file.name || "", file.type || "", converted);
+	const safeName = sanitizeAssetFilename(file.name || "", shortHash, ext);
+
+	let relPath: string;
+	const isHashDedupPath = scope === "assets" && !folder;
+	if (isHashDedupPath) {
+		const now = new Date(Date.now() + 8 * 3600 * 1000);
+		const yyyy = String(now.getUTCFullYear());
+		const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
+		relPath = `uploads/${yyyy}/${mm}/${shortHash}.${ext}`;
+	} else if (scope === "assets") {
+		relPath = `${folder}/${safeName}`;
+	} else {
+		relPath = folder ? `${folder}/${safeName}` : safeName;
+	}
+
+	const targetPath = `${scope}/${relPath}`;
+	const finalName = relPath.split("/").pop() || safeName;
+	const contentBase64 = arrayBufferToBase64(buffer);
+	const endpoint = `/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}/contents/${encodeRepoPath(targetPath)}`;
+	const commitMessage = `assets(${scope}): upload ${relPath}`;
+
+	const doPut = async (existingSha?: string) => {
+		const payload: Record<string, string> = {
+			message: commitMessage,
+			content: contentBase64,
+			branch: config.branch,
+		};
+		if (existingSha) {
+			payload.sha = existingSha;
+		}
+		return githubFetch<GitHubPutResponse>(config, endpoint, {
+			method: "PUT",
+			body: JSON.stringify(payload),
+		});
+	};
+
+	let fileSha: string;
+	let fileSize = buffer.byteLength;
+
+	try {
+		const res = await doPut();
+		fileSha = res.content.sha;
+	} catch (err) {
+		// If file already exists (GitHub returns 422 when sha is omitted), fetch existing metadata
+		if (err instanceof GitHubApiError && (err.status === 422 || err.status === 409)) {
+			const existing = await githubFetch<GitHubContentFileResponse>(
+				config,
+				`${endpoint}?ref=${encodeURIComponent(config.branch)}`,
+			);
+			if (isHashDedupPath) {
+				// Identical content hash already exists in repository — reuse without redundant commit
+				fileSha = existing.sha;
+				fileSize = existing.size || buffer.byteLength;
+			} else {
+				const overwritten = await doPut(existing.sha);
+				fileSha = overwritten.content.sha;
+			}
+		} else {
+			throw err;
+		}
+	}
+
+	return {
+		path: targetPath,
+		relPath,
+		name: finalName,
+		scope,
+		sha: fileSha,
+		size: fileSize,
+		isImage: isImageFilename(finalName),
+		publicUrl: buildAssetPublicUrl(scope, relPath),
 	};
 }

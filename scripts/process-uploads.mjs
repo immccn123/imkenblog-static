@@ -10,6 +10,7 @@ import {
 } from "./r2-client.mjs";
 
 const UPLOADS_DIR = path.resolve(process.cwd(), "_uploads");
+const ASSETS_DIR = path.resolve(process.cwd(), "assets");
 const BLOG_DIR = path.resolve(process.cwd(), "src/content/blog");
 const IGNORE_FILES = new Set([".gitkeep", "README.md", ".DS_Store", "Thumbs.db"]);
 const CONVERT_TO_WEBP_EXTS = new Set([
@@ -130,6 +131,11 @@ async function main() {
 				`Uploaded: ${item.rel} (${rawBuf.length}B -> ${finalBuf.length}B) -> ${publicUrl}`
 			);
 		}
+
+		// Keep repo assets/ in sync with R2
+		const assetDest = path.join(ASSETS_DIR, key);
+		fs.mkdirSync(path.dirname(assetDest), { recursive: true });
+		fs.writeFileSync(assetDest, finalBuf);
 
 		replacements.push({
 			rel: item.rel,

@@ -8,6 +8,7 @@
     "preview": "astro preview",
     "astro": "astro",
     "sync:r2": "node scripts/sync-r2.mjs",
+    "sync:assets": "node scripts/sync-assets.mjs",
     "uploads:r2": "node scripts/process-uploads.mjs"
   },
   "dependencies": {
