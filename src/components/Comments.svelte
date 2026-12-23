@@ -330,7 +330,7 @@
 				submitError = data.error || `提交失败（HTTP ${res.status}）`;
 			} else {
 				submitSuccess =
-					data.message || "评论已提交，经博主人工审核后显示！";
+					data.message || "评论已提交，审核后显示。";
 				content = "";
 				replyTo = null;
 				activeTab = "write";
@@ -382,9 +382,8 @@
 
 	{#if !activated}
 		<div class="gsc-placeholder-box">
-			<span>评论区已启用懒加载</span>
 			<button type="button" class="gsc-btn" on:click={activate}>
-				立即加载
+				点击加载评论
 			</button>
 		</div>
 	{:else}
@@ -586,21 +585,21 @@
 						type="text"
 						bind:value={authorName}
 						maxlength="40"
-						placeholder="昵称（选填，留空匿名）"
+						placeholder="昵称（选填）"
 						class="gsc-input"
 					/>
 					<input
 						type="email"
 						bind:value={authorEmail}
 						maxlength="120"
-						placeholder="邮箱（选填，加盐头像不公开）"
+						placeholder="邮箱（选填，不公开）"
 						class="gsc-input"
 					/>
 					<input
 						type="url"
 						bind:value={authorUrl}
 						maxlength="200"
-						placeholder="网址（选填，https://...）"
+						placeholder="网址（选填）"
 						class="gsc-input"
 					/>
 				</div>
@@ -611,7 +610,7 @@
 						bind:value={content}
 						rows="5"
 						maxlength="3000"
-						placeholder="写下你的评论……（支持基础 Markdown，访客评论经人工审核后显示）"
+						placeholder="写下你的评论……（支持 Markdown，审核后显示）"
 						class="gsc-textarea"
 					></textarea>
 				{:else}
@@ -630,9 +629,9 @@
 					{#if !isAdmin && turnstileSiteKey}
 						<div bind:this={turnstileEl}></div>
 					{:else if isAdmin}
-						<span class="gsc-markdown-hint">站长已登录，评论免审直接发布</span>
+						<span class="gsc-markdown-hint">站长已登录，评论直接发布</span>
 					{:else}
-						<span class="gsc-markdown-hint">支持 Markdown · 匿名可评 · 人工审核</span>
+						<span class="gsc-markdown-hint">支持 Markdown，审核后显示</span>
 					{/if}
 				</div>
 

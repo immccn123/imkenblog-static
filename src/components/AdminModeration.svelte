@@ -70,7 +70,7 @@
 				await loadComments();
 			}
 		} catch {
-			errorMsg = "无法连接认证接口";
+			errorMsg = "登录状态检查失败";
 		} finally {
 			checkingAuth = false;
 		}
@@ -97,7 +97,7 @@
 			comments = data.comments || [];
 			counts = data.counts || counts;
 		} catch (err) {
-			errorMsg = "加载评论队列失败";
+			errorMsg = "加载评论失败";
 			console.error(err);
 		} finally {
 			loading = false;
@@ -205,10 +205,10 @@
 	</div>
 
 	{#if checkingAuth}
-		<div class="adm-box">正在验证管理员会话……</div>
+		<div class="adm-box">正在验证登录状态……</div>
 	{:else if !authenticated}
 		<div class="adm-box adm-login-box">
-			<p>此页面仅限博客站长使用 GitHub OAuth 登录访问。</p>
+			<p>请使用管理员账号登录。</p>
 			<a class="adm-btn-primary" href={`${cleanApiBase}/auth/login?next=/admin`}>
 				使用 GitHub 登录
 			</a>
@@ -338,7 +338,7 @@
 								<textarea
 									bind:value={replyText}
 									rows="3"
-									placeholder="以站长身份回复（若原评论待审核，将自动一并通过）"
+									placeholder="输入回复（待审核评论将一并通过）"
 								></textarea>
 								<div class="adm-reply-actions">
 									<button
