@@ -1,0 +1,18 @@
+---
+import "../styles/global.css";
+import "katex/dist/katex.css";
+import EditorApp from "../components/editor/EditorApp.svelte";
+---
+
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1, minimum-scale=1" />
+		<meta name="robots" content="noindex, nofollow" />
+		<title>Imken Studio · 写作工作台</title>
+	</head>
+	<body class="m-0 h-screen w-screen overflow-hidden bg-[#1e1e1e]">
+		<EditorApp client:only="svelte" />
+	</body>
+</html>

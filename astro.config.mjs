@@ -21,7 +21,7 @@ const icoAstro = icons({ compiler: "astro" }),
 
 // https://astro.build/config
 export default defineConfig({
-	site: "https://static-blog.imken.moe",
+	site: "https://new-blog.imken.moe",
 	integrations: [sitemap(), svelte()],
 	markdown: {
 		syntaxHighlight: false,

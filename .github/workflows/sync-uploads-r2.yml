@@ -1,0 +1,62 @@
+name: Sync _uploads to Cloudflare R2
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    paths:
+      - "_uploads/**"
+      - "!_uploads/README.md"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-uploads-r2
+  cancel-in-progress: false
+
+jobs:
+  upload-and-rewrite:
+    if: "!contains(github.event.head_commit.message, '[skip r2]')"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Process and upload _uploads to R2
+        env:
+          R2_KEY: ${{ secrets.R2_KEY }}
+          R2_ACCOUNT_ID: ${{ vars.R2_ACCOUNT_ID || '1f757016696a9eaa7fbfd765fa4c4d1f' }}
+          R2_BUCKET: ${{ vars.R2_BUCKET || 'imken-blog-static' }}
+          PUBLIC_MEDIA_BASE_URL: ${{ vars.PUBLIC_MEDIA_BASE_URL || 'https://blog-sa.imken.moe' }}
+        run: node scripts/process-uploads.mjs
+
+      - name: Commit rewritten posts and cleanup _uploads
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add _uploads src/content/blog
+            git commit -m "chore(media): upload assets to R2 and rewrite URLs [skip r2]"
+            git push
+          else
+            echo "No changes to commit."
+          fi

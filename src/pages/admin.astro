@@ -1,0 +1,19 @@
+---
+import "../styles/global.css";
+import AdminModeration from "../components/AdminModeration.svelte";
+
+const apiBase = import.meta.env.PUBLIC_COMMENTS_API_BASE || "/api";
+---
+
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<meta name="robots" content="noindex, nofollow" />
+		<title>评论审核后台 | Imken发电厂</title>
+	</head>
+	<body class="px-4">
+		<AdminModeration {apiBase} client:only="svelte" />
+	</body>
+</html>

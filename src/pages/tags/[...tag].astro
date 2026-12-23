@@ -10,12 +10,12 @@ export async function getStaticPaths() {
 
 const { tag } = Astro.params;
 const filtered = await getTagsMap();
-const posts = filtered[tag];
+const posts = tag ? (filtered[tag] ?? []) : [];
 ---
 
 <Basic title={`${tag} | Imken发电厂`}>
-	<h1 class="text-3xl text-bold mb-2">标签：{tag}</h1>
+	<h1 class="text-3xl font-bold mb-2">标签：{tag}</h1>
 	<div id="post-list">
-		<Pagination {posts} hidePaginator show />
+		<Pagination {posts} page={1} totalPages={1} hidePaginator />
 	</div>
 </Basic>

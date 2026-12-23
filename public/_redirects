@@ -1,0 +1,4 @@
+/wp-content/uploads/*  https://blog-sa.imken.moe/uploads/:splat  301
+/category/*            /categories/:splat                        301
+/tag/*                 /tags/:splat                              301
+/feed/                 /feed                                     301

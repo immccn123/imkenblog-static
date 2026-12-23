@@ -2,10 +2,10 @@
 import { type CollectionEntry, getEntry } from "astro:content";
 
 import FormattedDate from "../components/FormattedDate.astro";
+import Comments from "../components/Comments.svelte";
 
 import MdiTag from "~icons/mdi/tag";
 import MdiCollection from "~icons/mdi/collection";
-import MdiAccessTime from "~icons/mdi/access-time";
 
 import "katex/dist/katex.css";
 
@@ -38,172 +38,169 @@ const seriesPrev = series
 const seriesNext = series
 	? series.posts.findIndex((val) => val.id === currentId) + 1
 	: undefined;
+
+const commentsApiBase = import.meta.env.PUBLIC_COMMENTS_API_BASE || "/api";
+const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || "";
 ---
 
-<article class="prose prose-sm mx-auto">
-	{header && <img src={header} alt="Header image of {data.title}" />}
+<article class="prose mx-auto">
+	{header && <img src={header} alt={`Header image of ${title}`} />}
+	<span class="text-grey">
+		<FormattedDate {date} />
+	</span>
+
 	<h1 class="text-impink border-l-8 pl-5">{title}</h1>
 	<div class="align-middle">
 		<MdiTag class="inline-block text-sm mb-1" />
 		<span>
-			{
-				tags.length == 0
-					? "无标签"
-					: tags.map((tag, i) => (
-							<>
-								<a
-									class="link-hover inline-block"
-									href={`/tags/${tag}`}
-								>
-									{tag}
-								</a>
-								{i !== tags.length - 1 && " / "}
-							</>
-						))
-			}
+			{tags.length == 0
+				? "无标签"
+				: tags.map((tag, i) => (
+						<>
+							<a
+								class="link-hover inline-block"
+								href={`/tags/${tag}`}
+							>
+								{tag}
+							</a>
+							{i !== tags.length - 1 && " / "}
+						</>
+					))}
 		</span>
 		<MdiCollection class="inline text-sm mb-1" />
 		<span>
-			{
-				categories.length == 0
-					? "无分类"
-					: categories.map((categoriy, i) => (
-							<>
-								<a
-									class="link-hover inline-block"
-									href={`/categories/${categoriy}`}
-								>
-									{categoriy}
-								</a>
-								{i !== categories.length - 1 && " / "}
-							</>
-						))
-			}
-		</span>
-		<MdiAccessTime class="inline text-sm mb-1" />
-		<span>
-			<FormattedDate {date} />
+			{categories.length == 0
+				? "无分类"
+				: categories.map((categoriy, i) => (
+						<>
+							<a
+								class="link-hover inline-block"
+								href={`/categories/${categoriy}`}
+							>
+								{categoriy}
+							</a>
+							{i !== categories.length - 1 && " / "}
+						</>
+					))}
 		</span>
 	</div>
 
-	{
-		series && (
-			<div class="my-3 p-2 border-y-2 border-impink">
-				<span class="text-lg text-bold block">
-					文章系列：{series.name ?? "[未命名]"}
-				</span>
-				<ul>
-					{series.posts.map((post) => (
-						<li>
-							{currentId == post.id ? (
-								<span class="text-lg">
-									<span class="text-sm block">
-										<FormattedDate date={post.data.date} />
-									</span>
-									{post.data.title}
+	{series && (
+		<div class="my-3 p-2 border-y-2 border-impink">
+			<span class="text-lg text-bold block">
+				文章系列：{series.name ?? "[未命名]"}
+			</span>
+			<ul>
+				{series.posts.map((post) => (
+					<li>
+						{currentId == post.id ? (
+							<span class="text-lg">
+								<span class="text-sm block">
+									<FormattedDate date={post.data.date} />
 								</span>
-							) : (
-								<a
-									class="text-link no-underline text-lg"
-									href={`/archives/${post.id}`}
-								>
-									<span class="text-sm block">
-										<FormattedDate date={post.data.date} />
-									</span>
-									{post.data.title}
-								</a>
-							)}
-						</li>
-					))}
-				</ul>
-			</div>
-		)
-	}
+								{post.data.title}
+							</span>
+						) : (
+							<a
+								class="text-link no-underline text-lg"
+								href={`/archives/${post.id}`}
+							>
+								<span class="text-sm block">
+									<FormattedDate date={post.data.date} />
+								</span>
+								{post.data.title}
+							</a>
+						)}
+					</li>
+				))}
+			</ul>
+		</div>
+	)}
 
 	<div id="content">
 		<slot />
 	</div>
 
 	<blockquote class="text-gray my-3 border-l-4 pl-5">
-		Copyright (C) Imken Luo<br />
+		Copyright (C) Imken Luo
+		<br />
 		This post is licensed under
 		<a
 			class="text-link"
 			href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed"
-			>CC-BY-NC-SA 4.0</a
-		>.
+		>
+			CC-BY-NC-SA 4.0
+		</a>
+		.
 	</blockquote>
 </article>
 
-{
-	series && (
-		<div class="max-w-[1024px] p-3 text-content mx-auto bg-impink rounded mt-5">
-			<div class="text-xl text-center text-white font-bold">
-				本系列：{series.name ?? "未命名"}
-			</div>
-			<div class="lg:flex lg:justify-between mt-2">
-				{seriesPrev !== undefined &&
-					series.posts[seriesPrev] !== undefined && (
-						<a
-							href={`/archives/${series.posts[seriesPrev].id}`}
-							rel="prev"
-							class="mb-5 text-white inline-block max-lg:w-full"
-						>
-							<span class="text-lg">←上一篇</span>
-							<span class="block">
-								{series.posts[seriesPrev].data.title}
-							</span>
-						</a>
-					)}
-				{seriesNext !== undefined &&
-					series.posts[seriesNext] !== undefined && (
-						<a
-							href={`/archives/${series.posts[seriesNext].id}`}
-							rel="next"
-							class="mb-5 text-white ml-auto text-right inline-block max-lg:w-full"
-						>
-							<span class="text-lg">下一篇→</span>
-							<br />
-							{series.posts[seriesNext].data.title}
-						</a>
-					)}
-			</div>
+{series && (
+	<div class="max-w-[1024px] p-3 text-content mx-auto bg-impink rounded mt-5">
+		<div class="text-xl text-center text-white font-bold">
+			本系列：{series.name ?? "未命名"}
 		</div>
-	)
-}
+		<div class="lg:flex lg:justify-between mt-2">
+			{seriesPrev !== undefined &&
+				series.posts[seriesPrev] !== undefined && (
+					<a
+						href={`/archives/${series.posts[seriesPrev].id}`}
+						rel="prev"
+						class="mb-5 text-white inline-block max-lg:w-full"
+					>
+						<span class="text-lg">←上一篇</span>
+						<span class="block">
+							{series.posts[seriesPrev].data.title}
+						</span>
+					</a>
+				)}
+			{seriesNext !== undefined &&
+				series.posts[seriesNext] !== undefined && (
+					<a
+						href={`/archives/${series.posts[seriesNext].id}`}
+						rel="next"
+						class="mb-5 text-white ml-auto text-right inline-block max-lg:w-full"
+					>
+						<span class="text-lg">下一篇→</span>
+						<br />
+						{series.posts[seriesNext].data.title}
+					</a>
+				)}
+		</div>
+	</div>
+)}
 
-<div
-	class="max-w-[1024px] text-content mx-auto lg:grid lg:grid-cols-2 lg:justify-stretch mt-10"
->
-	{
-		nextPost && (
-			<a
-				href={`/archives/${nextPost.id}`}
-				rel="next"
-				class="border-l border-t border-b max-lg:border-r rounded-l p-3 mb-5 text-link block max-lg:w-full"
-			>
-				<span class="text-lg">←新一篇</span>
-				<br />
-				{nextPost.data.title}
-			</a>
-		)
-	}
-	{
-		prevPost && (
-			<a
-				href={`/archives/${prevPost.id}`}
-				rel="prev"
-				class="border rounded-r p-3 mb-5 text-md text-link text-right block max-lg:w-full"
-			>
-				<span class="text-lg">旧一篇→</span>
-				<br />
-				{prevPost.data.title}
-			</a>
-		)
-	}
+<div class="max-w-[1024px] text-content mx-auto lg:grid lg:grid-cols-2 lg:justify-stretch mt-10">
+	{nextPost && (
+		<a
+			href={`/archives/${nextPost.id}`}
+			rel="next"
+			class="border-l border-t border-b max-lg:border-r rounded-l p-3 mb-5 text-link block max-lg:w-full"
+		>
+			<span class="text-lg">←新一篇</span>
+			<br />
+			{nextPost.data.title}
+		</a>
+	)}
+	{prevPost && (
+		<a
+			href={`/archives/${prevPost.id}`}
+			rel="prev"
+			class="border rounded-r p-3 mb-5 text-md text-link text-right block max-lg:w-full"
+		>
+			<span class="text-lg">旧一篇→</span>
+			<br />
+			{prevPost.data.title}
+		</a>
+	)}
 </div>
 
-<div class="max-w-[1024px] mb-5 giscus"></div>
+<Comments
+	slug={`/archives/${currentId}`}
+	apiBase={commentsApiBase}
+	turnstileSiteKey={turnstileSiteKey}
+	client:visible={{ rootMargin: "240px" }}
+/>
 
 <style is:inline>
 	.prose {
@@ -214,7 +211,7 @@ const seriesNext = series
 	}
 
 	.prose code span {
-		font-size: 0.8rem !important;
+		font-size: 0.9rem !important;
 	}
 
 	.shiki {
@@ -299,21 +296,3 @@ const seriesNext = series
 		padding: 0;
 	}
 </style>
-
-<script
-	is:inline
-	src="https://giscus.app/client.js"
-	data-repo="immccn123/imkenblog-static"
-	data-repo-id="R_kgDONNA2QQ"
-	data-category="Comments"
-	data-category-id="DIC_kwDONNA2Qc4CpuTm"
-	data-mapping="pathname"
-	data-strict="0"
-	data-reactions-enabled="1"
-	data-emit-metadata="0"
-	data-input-position="bottom"
-	data-theme="https://static.imken.moe/giscus.css"
-	data-lang="zh-CN"
-	data-loading="lazy"
-	crossorigin="anonymous"
-	async></script>

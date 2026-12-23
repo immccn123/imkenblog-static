@@ -7,8 +7,8 @@
 	--color-impink: #cc9aa2;
 	--color-base: #666;
 
-	--text-sm: 0.8em;
-	--text-content: 0.9em;
+	--text-sm: 0.85em;
+	--text-content: 0.95em;
 }
 
 a:focus,
@@ -27,4 +27,16 @@ body {
 
 ::selection {
 	background-color: #c9717e34;
+}
+
+.spoiler {
+	background-color: #252525;
+	color: #252525;
+	padding: 0 0.25em;
+	border-radius: 2px;
+	transition: color 0.15s ease, background-color 0.15s ease;
+}
+
+.spoiler:hover {
+	color: #fff;
 }

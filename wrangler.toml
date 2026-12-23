@@ -1,0 +1,21 @@
+name = "imkenblog-static"
+compatibility_date = "2026-01-01"
+pages_build_output_dir = "dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "imkenblog-comments"
+# 请将此处替换为你的 D1 Database ID（你本地 .dev.vars 中的 DB 值）
+# 或在 Cloudflare Pages 控制台 -> Settings -> Bindings 中直接绑定变量名 DB
+database_id = "5d66b8cc-22a4-494d-a2cf-788c09333a24"
+migrations_dir = "migrations"
+
+# （可选）如需将 Gravatar 头像同时持久化缓存到 R2，可取消下面注释：
+# [[r2_buckets]]
+# binding = "AVATAR_R2"
+# bucket_name = "imken-blog-static"
+
+# （可选）如需用 Cloudflare 原生 Email Sending 给博主发审核通知，可取消下面注释：
+# [[send_email]]
+# name = "EMAIL"
+# destination_address = "me@imken.moe"

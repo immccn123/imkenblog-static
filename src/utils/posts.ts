@@ -1,10 +1,15 @@
 import { getCollection } from "astro:content";
 import type { CollectionEntry } from "astro:content";
 
+async function getPublishedPosts(): Promise<CollectionEntry<"blog">[]> {
+	const posts = await getCollection("blog");
+	return posts.filter((post) => post.data.draft !== true);
+}
+
 export async function getTagsMap(): Promise<
 	Record<string, CollectionEntry<"blog">[]>
 > {
-	const posts = await getCollection("blog");
+	const posts = (await getPublishedPosts()).sort(sortPosts);
 	const map: Record<string, CollectionEntry<"blog">[]> = {};
 
 	for (const post of posts) {
@@ -20,7 +25,7 @@ export async function getTagsMap(): Promise<
 export async function getCategoriesMap(): Promise<
 	Record<string, CollectionEntry<"blog">[]>
 > {
-	const posts = await getCollection("blog");
+	const posts = (await getPublishedPosts()).sort(sortPosts);
 	const map: Record<string, CollectionEntry<"blog">[]> = {};
 
 	for (const post of posts) {
@@ -43,7 +48,7 @@ export async function getSeriesMap(): Promise<
 		}
 	>
 > {
-	const posts = await getCollection("blog");
+	const posts = await getPublishedPosts();
 	// [slug, { ... }]
 	const map: Record<
 		string,
@@ -90,7 +95,7 @@ export interface TimelineYear {
 }
 
 export async function getTimeline(): Promise<TimelineYear[]> {
-	const posts = await getCollection("blog");
+	const posts = await getPublishedPosts();
 
 	const byDate: Record<
 		number,
@@ -125,7 +130,7 @@ export async function getTimeline(): Promise<TimelineYear[]> {
 export async function getPaginatedPosts(
 	perPage = 10
 ): Promise<CollectionEntry<"blog">[][]> {
-	const posts = (await getCollection("blog")).sort(sortPosts);
+	const posts = (await getPublishedPosts()).sort(sortPosts);
 
 	const result: CollectionEntry<"blog">[][] = [];
 	for (let i = 0; i < posts.length; i += perPage) {
@@ -145,7 +150,7 @@ export function sortPosts(
 }
 
 export async function getAllTags(): Promise<string[]> {
-	const posts = await getCollection("blog");
+	const posts = await getPublishedPosts();
 	const tags = new Set<string>();
 
 	for (const post of posts) {
@@ -158,7 +163,7 @@ export async function getAllTags(): Promise<string[]> {
 }
 
 export async function getAllCategories(): Promise<string[]> {
-	const posts = await getCollection("blog");
+	const posts = await getPublishedPosts();
 	const categories = new Set<string>();
 
 	for (const post of posts) {

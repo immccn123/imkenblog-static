@@ -1,0 +1,270 @@
+/* VS Code-inspired IDE theme tokens with Imken blog accent (#cc9aa2) */
+.vsc-shell {
+	font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", "PingFang SC",
+		"Microsoft YaHei", "Noto Sans CJK SC", sans-serif;
+	--vsc-accent: #cc9aa2;
+	--vsc-accent-strong: #b87e88;
+	--vsc-accent-soft: rgba(204, 154, 162, 0.16);
+	--vsc-accent-border: rgba(204, 154, 162, 0.45);
+	--vsc-success: #4ec9b0;
+	--vsc-warning: #e5c07b;
+	--vsc-danger: #f14c4c;
+}
+
+.vsc-shell[data-theme="dark"] {
+	--vsc-bg: #1e1e1e;
+	--vsc-titlebar: #2c2c2d;
+	--vsc-activity: #252526;
+	--vsc-sidebar: #252526;
+	--vsc-tabs-bg: #252526;
+	--vsc-tab-active: #1e1e1e;
+	--vsc-tab-inactive: #2d2d2d;
+	--vsc-panel: #1e1e1e;
+	--vsc-surface: #2d2d30;
+	--vsc-input: #3c3c3c;
+	--vsc-border: #333333;
+	--vsc-border-subtle: #2a2a2a;
+	--vsc-hover: #2a2d2e;
+	--vsc-selected: #37373d;
+	--vsc-text: #d4d4d4;
+	--vsc-text-strong: #f0f0f0;
+	--vsc-muted: #8c8c8c;
+	--vsc-statusbar-bg: #242022;
+	--vsc-statusbar-fg: #e6d8da;
+	--vsc-code-bg: #252526;
+	--vsc-code-border: #3a3a3a;
+	--vsc-quote-bg: rgba(204, 154, 162, 0.06);
+	--vsc-table-head: #2a2a2d;
+	--vsc-scrollbar-thumb: rgba(160, 160, 160, 0.25);
+	--vsc-scrollbar-thumb-hover: rgba(204, 154, 162, 0.5);
+}
+
+.vsc-shell[data-theme="light"] {
+	--vsc-bg: #ffffff;
+	--vsc-titlebar: #f3f3f3;
+	--vsc-activity: #ececec;
+	--vsc-sidebar: #f6f6f6;
+	--vsc-tabs-bg: #f3f3f3;
+	--vsc-tab-active: #ffffff;
+	--vsc-tab-inactive: #ececec;
+	--vsc-panel: #ffffff;
+	--vsc-surface: #f5f5f5;
+	--vsc-input: #ffffff;
+	--vsc-border: #e0e0e0;
+	--vsc-border-subtle: #ececec;
+	--vsc-hover: #e8e8e8;
+	--vsc-selected: #f2e4e6;
+	--vsc-text: #333333;
+	--vsc-text-strong: #1a1a1a;
+	--vsc-muted: #71717a;
+	--vsc-statusbar-bg: #b87e88;
+	--vsc-statusbar-fg: #ffffff;
+	--vsc-code-bg: #f7f7f8;
+	--vsc-code-border: #e5e5e7;
+	--vsc-quote-bg: rgba(204, 154, 162, 0.08);
+	--vsc-table-head: #f3f4f6;
+	--vsc-scrollbar-thumb: rgba(120, 120, 120, 0.25);
+	--vsc-scrollbar-thumb-hover: rgba(184, 126, 136, 0.55);
+}
+
+/* Custom sleek scrollbars */
+.vsc-scroll::-webkit-scrollbar {
+	width: 8px;
+	height: 8px;
+}
+.vsc-scroll::-webkit-scrollbar-track {
+	background: transparent;
+}
+.vsc-scroll::-webkit-scrollbar-thumb {
+	background-color: var(--vsc-scrollbar-thumb);
+	border-radius: 4px;
+}
+.vsc-scroll::-webkit-scrollbar-thumb:hover {
+	background-color: var(--vsc-scrollbar-thumb-hover);
+}
+
+/* Preview Pane Typography - matches Imken blog reading style */
+.vsc-preview-content {
+	font-family: "Source Han Serif SC VF", "Noto Serif CJK SC", Georgia, serif;
+	color: var(--vsc-text);
+	line-height: 1.82;
+	font-size: 0.96rem;
+	word-break: break-word;
+}
+
+.vsc-preview-content h1,
+.vsc-preview-content h2,
+.vsc-preview-content h3,
+.vsc-preview-content h4,
+.vsc-preview-content h5,
+.vsc-preview-content h6 {
+	color: var(--vsc-text-strong);
+	font-weight: 700;
+	line-height: 1.35;
+	margin-top: 1.5em;
+	margin-bottom: 0.65em;
+}
+
+.vsc-preview-content h1 {
+	font-size: 1.7em;
+	padding-bottom: 0.3em;
+	border-bottom: 1px solid var(--vsc-border);
+}
+.vsc-preview-content h2 {
+	font-size: 1.4em;
+	padding-bottom: 0.25em;
+	border-bottom: 1px solid var(--vsc-border-subtle);
+}
+.vsc-preview-content h3 {
+	font-size: 1.18em;
+}
+.vsc-preview-content h4 {
+	font-size: 1.05em;
+}
+
+.vsc-preview-content p {
+	margin-top: 0;
+	margin-bottom: 1em;
+}
+
+.vsc-preview-content a {
+	color: var(--vsc-accent);
+	text-decoration: none;
+	border-bottom: 1px solid transparent;
+	transition: border-color 0.15s ease;
+}
+.vsc-preview-content a:hover {
+	border-bottom-color: var(--vsc-accent);
+}
+
+.vsc-preview-content strong {
+	color: var(--vsc-text-strong);
+	font-weight: 700;
+}
+
+.vsc-preview-content blockquote {
+	margin: 1.1em 0;
+	padding: 0.6em 1em;
+	border-left: 3px solid var(--vsc-accent);
+	background: var(--vsc-quote-bg);
+	color: var(--vsc-muted);
+	border-radius: 0 6px 6px 0;
+}
+.vsc-preview-content blockquote > p:last-child {
+	margin-bottom: 0;
+}
+
+.vsc-preview-content ul,
+.vsc-preview-content ol {
+	margin: 0.75em 0 1em 0;
+	padding-left: 1.6em;
+}
+.vsc-preview-content ul {
+	list-style-type: disc;
+}
+.vsc-preview-content ol {
+	list-style-type: decimal;
+}
+.vsc-preview-content li {
+	margin: 0.25em 0;
+}
+.vsc-preview-content li.task-list-item {
+	list-style-type: none;
+	margin-left: -1.2em;
+	display: flex;
+	align-items: baseline;
+	gap: 0.45em;
+}
+
+.vsc-preview-content hr {
+	border: 0;
+	border-top: 1px solid var(--vsc-border);
+	margin: 1.6em 0;
+}
+
+.vsc-preview-content code {
+	font-family: "JetBrains Mono", "Cascadia Code", "Fira Code", Consolas, monospace;
+	font-size: 0.86em;
+	background: var(--vsc-code-bg);
+	border: 1px solid var(--vsc-code-border);
+	padding: 0.12em 0.36em;
+	border-radius: 4px;
+}
+
+.vsc-preview-content .preview-code-wrap {
+	position: relative;
+	margin: 1.1em 0;
+	border-radius: 6px;
+	overflow: hidden;
+	border: 1px solid var(--vsc-code-border);
+	background: var(--vsc-code-bg);
+}
+.vsc-preview-content .preview-code-lang {
+	font-family: ui-sans-serif, system-ui, sans-serif;
+	font-size: 0.72rem;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--vsc-muted);
+	padding: 0.25rem 0.75rem;
+	border-bottom: 1px solid var(--vsc-code-border);
+	user-select: none;
+}
+.vsc-preview-content pre {
+	margin: 0;
+	padding: 0.85rem 1rem;
+	overflow-x: auto;
+	line-height: 1.55;
+}
+.vsc-preview-content pre code {
+	background: transparent;
+	border: 0;
+	padding: 0;
+	font-size: 0.85rem;
+}
+
+.vsc-preview-content img {
+	max-width: 100%;
+	height: auto;
+	border-radius: 6px;
+	margin: 0.8em auto;
+	display: block;
+	border: 1px solid var(--vsc-border-subtle);
+}
+
+.vsc-preview-content .preview-table-wrap {
+	overflow-x: auto;
+	margin: 1.1em 0;
+}
+.vsc-preview-content table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 0.9rem;
+}
+.vsc-preview-content th,
+.vsc-preview-content td {
+	border: 1px solid var(--vsc-border);
+	padding: 0.45rem 0.75rem;
+}
+.vsc-preview-content th {
+	background: var(--vsc-table-head);
+	color: var(--vsc-text-strong);
+	font-weight: 600;
+}
+
+.vsc-preview-content .katex-block {
+	overflow-x: auto;
+	padding: 0.5rem 0;
+	margin: 0.8rem 0;
+	text-align: center;
+}
+
+.vsc-preview-content .spoiler {
+	background-color: #252525;
+	color: #252525;
+	padding: 0 0.25em;
+	border-radius: 2px;
+	transition: color 0.15s ease, background-color 0.15s ease;
+}
+.vsc-preview-content .spoiler:hover {
+	color: #ffffff;
+}

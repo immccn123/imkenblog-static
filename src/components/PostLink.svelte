@@ -44,10 +44,10 @@
 				{#if categories.length !== 0}
 					{#each categories as category, i}
 						<span>
-							<a class="link-hover" href="/category/{category}"
+							<a class="link-hover" href="/categories/{category}"
 								>{category}</a
 							>
-							{#if i !== tags.length - 1}/{/if}
+							{#if i !== categories.length - 1}/{/if}
 						</span>
 					{/each}
 				{:else}

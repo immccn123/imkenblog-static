@@ -1,0 +1,91 @@
+export type EditorTheme = "dark" | "light";
+export type ViewMode = "split" | "editor" | "preview";
+
+export interface GitHubConfig {
+	token: string;
+	owner: string;
+	repo: string;
+	branch: string;
+	blogDir: string;
+	uploadsDir: string;
+}
+
+export interface EditorPrefs {
+	theme: EditorTheme;
+	viewMode: ViewMode;
+	sidebarOpen: boolean;
+	wordWrap: boolean;
+	minimap: boolean;
+	fontSize: number;
+	splitRatio: number;
+}
+
+export interface RepoFileItem {
+	name: string;
+	path: string;
+	sha: string | null;
+	size: number;
+	postId: number | null;
+	isNew?: boolean;
+}
+
+export interface OpenTab {
+	path: string;
+	name: string;
+	sha: string | null;
+	remoteContent: string;
+	content: string;
+	isNew: boolean;
+	loading: boolean;
+	error?: string;
+}
+
+export interface LocalDraft {
+	path: string;
+	name: string;
+	content: string;
+	baseSha: string | null;
+	isNew: boolean;
+	updatedAt: number;
+}
+
+export interface ParsedFrontmatter {
+	title?: string;
+	description?: string;
+	date?: string;
+	updatedDate?: string;
+	header?: string;
+	priority?: number;
+	tags: string[];
+	categories: string[];
+	draft: boolean;
+	series?: {
+		name?: string;
+		description?: string;
+		order?: number;
+		slug?: string;
+	};
+	hasFrontmatter: boolean;
+}
+
+export interface ToastItem {
+	id: number;
+	type: "info" | "success" | "warning" | "error";
+	message: string;
+}
+
+export interface AuthStatus {
+	checked: boolean;
+	valid: boolean;
+	login?: string;
+	avatarUrl?: string;
+	canPush?: boolean;
+	repoFullName?: string;
+	error?: string;
+}
+
+export interface CursorPosition {
+	lineNumber: number;
+	column: number;
+	selectionLength: number;
+}

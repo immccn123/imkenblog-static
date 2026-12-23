@@ -18,7 +18,7 @@ const recentPosts = await getRecentPosts(5)
 ---
 
 <!doctype html>
-<html lang="en">
+<html lang="zh-CN">
 	<head>
 		<meta charset="UTF-8" />
 		<meta
@@ -30,7 +30,7 @@ const recentPosts = await getRecentPosts(5)
 		<meta property="og:type" content="website" />
 		<meta property="og:title" content={title} />
 		<meta property="og:description" content={description} />
-		<meta property="og:url" content="https://blog.imken.moe/" />
+		<meta property="og:url" content={Astro.url.href} />
 		<meta property="og:site_name" content="Imken发电厂" />
 		<meta name="twitter:card" content="summary_large_image" />
 		<meta name="twitter:site" content="@immccn123" />
