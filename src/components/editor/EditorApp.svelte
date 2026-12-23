@@ -234,7 +234,7 @@
 		oauthToken = null;
 		oauthLogin = null;
 		await refreshAuthStatus();
-		pushToast("info", "已退出 GitHub OAuth 会话");
+		pushToast("info", "已退出登录");
 	}
 
 	async function refreshAuthStatus() {
@@ -423,7 +423,7 @@
 	function requestCommitActiveTab() {
 		if (!activeTab) return;
 		if (!effectiveConfig.token.trim()) {
-			pushToast("warning", "请先通过 GitHub OAuth 登录或配置 PAT 才能提交更改。");
+			pushToast("warning", "请先登录 GitHub 或配置 Token。");
 			settingsOpen = true;
 			return;
 		}
@@ -524,7 +524,7 @@
 
 		if (!effectiveConfig.token.trim()) {
 			deleteTarget = null;
-			pushToast("warning", "删除远端文件需要先通过 GitHub OAuth 登录或配置 PAT。");
+			pushToast("warning", "删除文件请先登录 GitHub 或配置 Token。");
 			settingsOpen = true;
 			return;
 		}
@@ -559,7 +559,7 @@
 			return;
 		}
 		if (!effectiveConfig.token.trim()) {
-			pushToast("warning", "上传图片/附件到 _uploads/ 需要先通过 GitHub OAuth 登录或配置 PAT。");
+			pushToast("warning", "上传附件请先登录 GitHub 或配置 Token。");
 			settingsOpen = true;
 			return;
 		}
@@ -591,8 +591,8 @@
 
 				pushToast(
 					"success",
-					`已上传至 ${uploaded.path}（推送文章后 Actions 将自动转为 WebP 并同步至 R2）`,
-					5500,
+					`已上传至 ${uploaded.path}`,
+					4000,
 				);
 			} catch (err) {
 				syncState = "error";
@@ -755,7 +755,7 @@
 				href="/"
 				class="flex items-center gap-1 rounded px-2 py-1 font-medium transition-colors"
 				style="color: var(--vsc-accent); background: var(--vsc-accent-soft);"
-				title="返回 Imken发电厂 首页"
+				title="返回博客首页"
 			>
 				<svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor">
 					<path
@@ -843,7 +843,7 @@
 				<button
 					type="button"
 					class="rounded px-1.5 py-1 font-serif hover:opacity-80"
-					title="KaTeX 公式"
+					title="数学公式"
 					onclick={() => monacoHost?.wrapSelection("$", "$", "E = mc^2")}
 				>
 					∑
@@ -861,7 +861,7 @@
 					type="button"
 					class="flex items-center gap-1 rounded px-1.5 py-1 hover:opacity-80"
 					style="color: var(--vsc-accent);"
-					title="上传图片或附件至 _uploads/"
+					title="上传图片或附件"
 					onclick={() => fileInputEl?.click()}
 				>
 					<svg class="h-3.5 w-3.5" viewBox="0 0 16 16" fill="currentColor">
@@ -904,7 +904,7 @@
 					style={scrollSyncEnabled
 						? "background: var(--vsc-accent-soft); border-color: var(--vsc-accent-border); color: var(--vsc-accent); font-weight: 600;"
 						: "background: var(--vsc-surface); border-color: var(--vsc-border); color: var(--vsc-muted);"}
-					title="开启 / 关闭编辑区与预览区双向滚动同步"
+					title="切换同步滚动"
 					onclick={() => (scrollSyncEnabled = !scrollSyncEnabled)}
 				>
 					⇄ {scrollSyncEnabled ? "同步滚动" : "独立滚动"}
@@ -925,7 +925,7 @@
 				type="button"
 				class="rounded border px-2.5 py-1 text-[11px] font-medium transition-colors"
 				style="background: var(--vsc-surface); border-color: var(--vsc-border); color: var(--vsc-text-strong);"
-				title="自动计算下一个文章 ID 并创建 Frontmatter 模板"
+				title="新建文章"
 				onclick={handleCreateNewPost}
 			>
 				+ 新建文章
@@ -949,7 +949,7 @@
 				type="button"
 				class="relative flex items-center gap-1 rounded border px-2 py-1 text-[11px]"
 				style="background: var(--vsc-surface); border-color: var(--vsc-border); color: var(--vsc-text);"
-				title="GitHub Token 与编辑器设置"
+				title="设置"
 				onclick={() => (settingsOpen = true)}
 			>
 				<span
@@ -1033,7 +1033,7 @@
 					type="button"
 					class="flex h-9 w-9 items-center justify-center rounded transition-colors hover:opacity-80"
 					style="color: var(--vsc-muted);"
-					title="上传图片或附件到 _uploads/"
+					title="上传图片或附件"
 					aria-label="上传图片或附件"
 					onclick={() => fileInputEl?.click()}
 				>
@@ -1108,7 +1108,7 @@
 						class="text-[11px] font-semibold uppercase tracking-wider"
 						style="color: var(--vsc-muted);"
 					>
-						{sidebarFilter === "drafts" ? `本地草稿 (${draftCount})` : "文章资源管理器"}
+						{sidebarFilter === "drafts" ? `本地草稿 (${draftCount})` : "文章列表"}
 					</span>
 					<div class="flex items-center gap-1">
 						<button
@@ -1197,7 +1197,7 @@
 				<div class="vsc-scroll flex-1 overflow-y-auto py-1">
 					{#if loadingFiles && mergedFiles.length === 0}
 						<div class="px-3 py-6 text-center text-xs" style="color: var(--vsc-muted);">
-							正在从 GitHub 加载文章列表...
+							正在加载文章列表...
 						</div>
 					{:else if filesError && mergedFiles.length === 0}
 						<div class="space-y-2 px-3 py-4 text-xs">
@@ -1464,7 +1464,7 @@
 								style={isResizingSplit
 									? "background: var(--vsc-accent);"
 									: "background: var(--vsc-border);"}
-								title="拖拽调整编辑区与预览区比例"
+								title="拖动调整宽度"
 								onpointerdown={startResizeSplit}
 							></div>
 						{/if}
@@ -1500,7 +1500,7 @@
 								</h1>
 							</div>
 							<p class="text-xs leading-relaxed" style="color: var(--vsc-muted);">
-								纯前端 VS Code 风格博客写作工作台 · 直连 GitHub REST API · 支持 Monaco 语法高亮、KaTeX 数学公式、实时分栏预览与图片一键上传 R2。
+								博客在线编辑器，支持 Markdown 预览与图片上传。
 							</p>
 						</div>
 
@@ -1512,10 +1512,10 @@
 								onclick={handleCreateNewPost}
 							>
 								<span class="text-sm font-semibold" style="color: var(--vsc-accent);">
-									＋ 新建博客文章
+									＋ 新建文章
 								</span>
 								<span class="text-xs" style="color: var(--vsc-muted);">
-									自动计算下一篇 ID 并生成 Frontmatter
+									新建一篇 Markdown 文章
 								</span>
 							</button>
 
@@ -1526,10 +1526,10 @@
 									style="background: var(--vsc-surface); border-color: var(--vsc-accent-border);"
 								>
 									<span class="text-sm font-semibold" style="color: var(--vsc-text-strong);">
-										🔐 GitHub OAuth 一键登录
+										🔐 GitHub 登录
 									</span>
 									<span class="text-xs" style="color: var(--vsc-muted);">
-										复用管理员 OAuth，免贴 PAT 直接读写仓库
+										使用 GitHub 账号登录
 									</span>
 								</a>
 							{:else}
@@ -1540,10 +1540,10 @@
 									onclick={() => (settingsOpen = true)}
 								>
 									<span class="text-sm font-semibold" style="color: var(--vsc-text-strong);">
-										⚙ 工作台与仓库设置
+										⚙ 编辑器设置
 									</span>
 									<span class="text-xs" style="color: var(--vsc-muted);">
-										已连接 @{authStatus.login}{oauthLogin ? "（OAuth）" : "（PAT）"}
+										已登录 @{authStatus.login}
 									</span>
 								</button>
 							{/if}
@@ -1621,7 +1621,7 @@
 				{:else if syncState === "uploading"}
 					↑ 上传附件中...
 				{:else if authStatus.valid && authStatus.login}
-					✓ @{authStatus.login}{oauthLogin ? " (OAuth)" : ""}
+					✓ @{authStatus.login}
 				{:else if effectiveConfig.token.trim()}
 					⚠ Token 验证失败
 				{:else}
@@ -1631,7 +1631,7 @@
 
 			{#if activeTab}
 				<span class="hidden sm:inline">
-					{activeTabDirty ? "● 未提交更改（已本地自动保存）" : "✓ 已与远端同步"}
+					{activeTabDirty ? "● 未提交（已暂存本地）" : "✓ 已同步"}
 				</span>
 			{/if}
 		</div>
@@ -1701,7 +1701,7 @@
 					{#if deleteTarget.isNew}
 						将删除尚未推送的本地新建草稿 <code class="font-mono">{deleteTarget.name}</code>，此操作无法撤销。
 					{:else}
-						将直接向 GitHub 分支 <code class="font-mono">{config.branch}</code> 提交删除
+						将从 <code class="font-mono">{config.branch}</code> 分支删除
 						<code class="font-mono">{deleteTarget.path}</code>。
 					{/if}
 				</p>

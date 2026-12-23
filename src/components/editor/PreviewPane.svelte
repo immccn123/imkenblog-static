@@ -262,8 +262,8 @@
 				class="flex flex-col items-center justify-center py-20 text-center text-sm"
 				style="color: var(--vsc-muted);"
 			>
-				<p>实时预览区域</p>
-				<p class="mt-1 text-xs">在左侧输入 Markdown 或 LaTeX 公式即可实时渲染</p>
+				<p>预览</p>
+				<p class="mt-1 text-xs">在左侧输入内容即可预览</p>
 			</div>
 		{/if}
 	</div>

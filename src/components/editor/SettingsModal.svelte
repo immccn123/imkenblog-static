@@ -95,7 +95,7 @@
 				<div class="flex items-center gap-2">
 					<span class="h-2.5 w-2.5 rounded-full" style="background: var(--vsc-accent);"></span>
 					<h2 class="text-sm font-semibold" style="color: var(--vsc-text-strong);">
-						工作台与 GitHub 仓库设置
+						编辑器设置
 					</h2>
 				</div>
 				<button
@@ -118,13 +118,13 @@
 					<div class="flex flex-wrap items-center justify-between gap-2">
 						<div>
 							<div class="text-xs font-semibold" style="color: var(--vsc-text-strong);">
-								GitHub OAuth 一键登录（推荐）
+								GitHub 登录
 							</div>
 							<p class="mt-0.5 text-[11px]" style="color: var(--vsc-muted);">
 								{#if oauthLogin}
-									当前已通过 OAuth 登录 <strong>@{oauthLogin}</strong>，令牌加密存于 HttpOnly Cookie，免手动贴 PAT。
+									已登录 <strong>@{oauthLogin}</strong>
 								{:else}
-									复用站点管理员 OAuth App，经本站同源 Pages Function 换取加密会话令牌，仅允许站长账号登录。
+									使用管理员 GitHub 账号登录。
 								{/if}
 							</p>
 						</div>
@@ -136,7 +136,7 @@
 								style="border-color: var(--vsc-border); color: var(--vsc-danger);"
 								onclick={() => onoauthlogout?.()}
 							>
-								退出 OAuth
+								退出登录
 							</button>
 						{:else}
 							<a
@@ -144,7 +144,7 @@
 								class="rounded px-3 py-1.5 text-xs font-semibold text-white no-underline"
 								style="background: var(--vsc-accent-strong);"
 							>
-								GitHub 一键登录
+								使用 GitHub 登录
 							</a>
 						{/if}
 					</div>
@@ -158,7 +158,7 @@
 							class="text-xs font-semibold uppercase tracking-wide"
 							style="color: var(--vsc-text-strong);"
 						>
-							备选：手动填写 GitHub Fine-Grained PAT
+							手动配置 Token（PAT）
 						</label>
 						<a
 							href="https://github.com/settings/personal-access-tokens/new"
@@ -196,19 +196,14 @@
 						style="background: var(--vsc-accent-soft); border-color: var(--vsc-accent-border); color: var(--vsc-text);"
 					>
 						<div class="font-medium" style="color: var(--vsc-text-strong);">
-							所需权限说明（纯前端直连 GitHub REST API）
+							Token 权限要求
 						</div>
 						<ul class="mt-1 list-disc space-y-0.5 pl-4" style="color: var(--vsc-muted);">
 							<li>
-								Token 仅保存在当前浏览器的 <code class="font-mono">localStorage</code>，绝不经过第三方服务器。
+								仅保存在本地浏览器，仓库选择 <code class="font-mono">{formConfig.owner}/{formConfig.repo}</code>。
 							</li>
 							<li>
-								建议选择 <strong>Only select repositories</strong> →
-								<code class="font-mono">{formConfig.owner}/{formConfig.repo}</code>。
-							</li>
-							<li>
-								Repository permissions 仅需开启：
-								<strong style="color: var(--vsc-accent);">Contents: Read and write</strong>。
+								Repository permissions 开启 <strong style="color: var(--vsc-accent);">Contents: Read and write</strong>。
 							</li>
 						</ul>
 					</div>
@@ -294,7 +289,7 @@
 						style="background: var(--vsc-surface); border-color: var(--vsc-border); color: var(--vsc-text-strong);"
 						onclick={handleTest}
 					>
-						{testing ? "正在测试连接..." : "测试 Token 与仓库连接"}
+						{testing ? "测试中..." : "测试连接"}
 					</button>
 
 					{#if testResult}
@@ -319,7 +314,7 @@
 						class="text-xs font-semibold uppercase tracking-wide"
 						style="color: var(--vsc-text-strong);"
 					>
-						编辑器外观与行为
+						编辑器外观
 					</div>
 
 					<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -330,8 +325,8 @@
 								class="rounded border px-2 py-1 text-xs outline-none"
 								style="background: var(--vsc-input); border-color: var(--vsc-border); color: var(--vsc-text-strong);"
 							>
-								<option value="dark">VS Code Dark</option>
-								<option value="light">VS Code Light</option>
+								<option value="dark">深色</option>
+								<option value="light">浅色</option>
 							</select>
 						</div>
 
@@ -348,12 +343,12 @@
 						</div>
 
 						<label class="flex cursor-pointer items-center justify-between rounded border px-3 py-2 text-xs" style="border-color: var(--vsc-border); background: var(--vsc-surface);">
-							<span>自动换行 (Word Wrap)</span>
+							<span>自动换行</span>
 							<input type="checkbox" bind:checked={formPrefs.wordWrap} class="accent-[#cc9aa2]" />
 						</label>
 
 						<label class="flex cursor-pointer items-center justify-between rounded border px-3 py-2 text-xs" style="border-color: var(--vsc-border); background: var(--vsc-surface);">
-							<span>代码缩略图 (Minimap)</span>
+							<span>代码缩略图</span>
 							<input type="checkbox" bind:checked={formPrefs.minimap} class="accent-[#cc9aa2]" />
 						</label>
 					</div>
@@ -365,7 +360,7 @@
 					style="border-color: var(--vsc-border); background: var(--vsc-bg);"
 				>
 					<span style="color: var(--vsc-muted);">
-						本地缓存草稿：{draftCount} 份（刷新页面自动恢复）
+						本地草稿：{draftCount} 份
 					</span>
 					{#if draftCount > 0}
 						{#if !confirmClearDrafts}
@@ -421,7 +416,7 @@
 						class="rounded px-4 py-1.5 text-xs font-semibold text-white transition-opacity hover:opacity-90"
 						style="background: var(--vsc-accent-strong);"
 					>
-						保存设置并刷新
+						保存
 					</button>
 				</div>
 			</form>

@@ -100,7 +100,7 @@
 						{tab.isNew ? "CREATE" : "UPDATE"}
 					</span>
 					<h2 class="text-sm font-semibold" style="color: var(--vsc-text-strong);">
-						提交并推送到 GitHub
+						提交更改
 					</h2>
 				</div>
 				<button
@@ -120,15 +120,15 @@
 					style="background: var(--vsc-bg); border-color: var(--vsc-border);"
 				>
 					<div class="flex items-center justify-between">
-						<span style="color: var(--vsc-muted);">目标路径</span>
+						<span style="color: var(--vsc-muted);">路径</span>
 						<span class="font-mono" style="color: var(--vsc-text-strong);">{tab.path}</span>
 					</div>
 					<div class="flex items-center justify-between">
-						<span style="color: var(--vsc-muted);">目标仓库</span>
+						<span style="color: var(--vsc-muted);">仓库</span>
 						<span class="font-mono">{repoFullName} ({branch})</span>
 					</div>
 					<div class="flex items-center justify-between">
-						<span style="color: var(--vsc-muted);">变更统计</span>
+						<span style="color: var(--vsc-muted);">变更</span>
 						<span class="font-mono">
 							<span style="color: var(--vsc-success);">+{lineDiff.added}</span>
 							/
@@ -144,7 +144,7 @@
 						class="mb-1.5 block text-xs font-medium"
 						style="color: var(--vsc-text-strong);"
 					>
-						Commit Message
+						提交说明
 					</label>
 					<input
 						id="commit-msg-input"
@@ -175,7 +175,7 @@
 					>
 						{#if committing}
 							<span class="h-3 w-3 animate-spin rounded-full border-2 border-white border-t-transparent"></span>
-							<span>正在推送...</span>
+							<span>提交中...</span>
 						{:else}
 							<span>提交到 {branch}</span>
 						{/if}

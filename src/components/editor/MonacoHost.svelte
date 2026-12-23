@@ -349,7 +349,7 @@
 		} catch (err) {
 			loading = false;
 			loadError =
-				err instanceof Error ? err.message : "加载 Monaco Editor 失败。";
+				err instanceof Error ? err.message : "编辑器加载失败。";
 		}
 	});
 
@@ -411,7 +411,7 @@
 				class="h-6 w-6 animate-spin rounded-full border-2 border-t-transparent"
 				style="border-color: var(--vsc-accent); border-top-color: transparent;"
 			></div>
-			<span>正在从 CDN 加载 Monaco Editor...</span>
+			<span>正在加载编辑器...</span>
 		</div>
 	{/if}
 
@@ -422,7 +422,7 @@
 		>
 			<p class="text-sm font-medium" style="color: var(--vsc-danger);">{loadError}</p>
 			<p class="max-w-md text-xs" style="color: var(--vsc-muted);">
-				Monaco Editor 需要通过 jsDelivr 加载。您可以刷新页面重试，或先检查网络代理设置。
+				编辑器资源加载失败，请检查网络后刷新重试。
 			</p>
 		</div>
 	{/if}
@@ -432,10 +432,7 @@
 			class="pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center rounded-lg border-2 border-dashed backdrop-blur-[2px]"
 			style="border-color: var(--vsc-accent); background: var(--vsc-accent-soft); color: var(--vsc-text-strong);"
 		>
-			<div class="text-sm font-semibold">松开以上传图片/附件到 _uploads/</div>
-			<div class="mt-1 text-xs" style="color: var(--vsc-muted);">
-				上传后将自动插入 Markdown 引用，推送后由 Actions 自动压缩并同步至 R2
-			</div>
+			<div class="text-sm font-semibold">松开即可上传图片或附件</div>
 		</div>
 	{/if}
 </div>
