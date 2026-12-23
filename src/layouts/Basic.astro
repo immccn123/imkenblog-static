@@ -7,14 +7,25 @@ import SideBar from "../components/SideBar.svelte";
 
 import { getRecentPosts } from "../utils/posts";
 
+interface HeadingItem {
+	depth: number;
+	slug: string;
+	text: string;
+}
+
 type Props = {
 	children: any;
 	description?: string;
 	title?: string;
+	headings?: HeadingItem[];
 };
 
-const { description = "你好呀！", title = "Imken发电厂" } = Astro.props;
-const recentPosts = await getRecentPosts(5)
+const {
+	description = "你好呀！",
+	title = "Imken发电厂",
+	headings = [],
+} = Astro.props;
+const recentPosts = await getRecentPosts(5);
 ---
 
 <!doctype html>
@@ -25,7 +36,15 @@ const recentPosts = await getRecentPosts(5)
 			name="viewport"
 			content="width=device-width, initial-scale=1, minimum-scale=1"
 		/>
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<link
+			rel="alternate"
+			type="application/rss+xml"
+			title="Imken发电厂"
+			href="/feed"
+		/>
 
+		<meta name="description" content={description} />
 		<meta property="og:locale" content="zh_CN" />
 		<meta property="og:type" content="website" />
 		<meta property="og:title" content={title} />
@@ -38,15 +57,15 @@ const recentPosts = await getRecentPosts(5)
 		<title>{title}</title>
 	</head>
 
-	<body>
-		<div class="text-base px-5 mx-auto container max-w-[1200px] w-full text-base">
+	<body class="blog-site bg-white text-neutral-800 antialiased">
+		<div class="mx-auto flex min-h-screen w-full max-w-[1200px] flex-col px-5 text-base">
 			<Header />
 
-			<div class="clear">
-				<main class="md:w-[68%] md:float-left">
+			<div class="grid flex-1 grid-cols-1 items-start gap-8 md:grid-cols-[minmax(0,1fr)_280px]">
+				<main class="min-w-0">
 					<slot />
 				</main>
-				<SideBar class="md:w-[26%] md:float-right" {recentPosts} client:idle />
+				<SideBar class="md:sticky md:top-6" {recentPosts} {headings} client:idle />
 			</div>
 
 			<Footer client:idle />

@@ -22,7 +22,7 @@ type Props = {
 
 const {
 	post: {
-		data: { title, date, header, tags, categories },
+		data: { title, date, updatedDate, header, tags, categories },
 		id: currentId,
 	},
 	next,
@@ -45,44 +45,59 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || "";
 
 <article class="prose mx-auto">
 	{header && <img src={header} alt={`Header image of ${title}`} />}
-	<span class="text-grey">
-		<FormattedDate {date} />
-	</span>
+	<div class="text-sm text-[#888]">
+		{updatedDate ? (
+			<>
+				<div>发布于 <FormattedDate {date} /></div>
+				<div>更新于 <FormattedDate date={updatedDate} /></div>
+			</>
+		) : (
+			<FormattedDate {date} />
+		)}
+	</div>
 
-	<h1 class="text-impink border-l-8 pl-5">{title}</h1>
-	<div class="align-middle">
-		<MdiTag class="inline-block text-sm mb-1" />
-		<span>
-			{tags.length == 0
-				? "无标签"
-				: tags.map((tag, i) => (
-						<>
-							<a
-								class="link-hover inline-block"
-								href={`/tags/${tag}`}
-							>
-								{tag}
-							</a>
-							{i !== tags.length - 1 && " / "}
-						</>
-					))}
-		</span>
-		<MdiCollection class="inline text-sm mb-1" />
-		<span>
-			{categories.length == 0
-				? "无分类"
-				: categories.map((categoriy, i) => (
-						<>
-							<a
-								class="link-hover inline-block"
-								href={`/categories/${categoriy}`}
-							>
-								{categoriy}
-							</a>
-							{i !== categories.length - 1 && " / "}
-						</>
-					))}
-		</span>
+	<h1 class="post-title text-impink border-l-8 pl-3">{title}</h1>
+	<div class="not-prose mt-3 mb-6 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm text-neutral-600">
+		<div class="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
+			<MdiTag class="shrink-0" />
+			{tags.length === 0 ? (
+				<span class="text-neutral-400">无标签</span>
+			) : (
+				tags.map((tag, i) => (
+					<>
+						<a
+							class="text-neutral-700 link-invert-ink"
+							href={`/tags/${tag}`}
+						>
+							{tag}
+						</a>
+						{i !== tags.length - 1 && (
+							<span class="text-neutral-300" aria-hidden="true">/</span>
+						)}
+					</>
+				))
+			)}
+		</div>
+		<div class="inline-flex flex-wrap items-center gap-x-1.5 gap-y-1">
+			<MdiCollection class="shrink-0" />
+			{categories.length === 0 ? (
+				<span class="text-neutral-400">无分类</span>
+			) : (
+				categories.map((category, i) => (
+					<>
+						<a
+							class="text-neutral-700 link-invert-ink"
+							href={`/categories/${category}`}
+						>
+							{category}
+						</a>
+						{i !== categories.length - 1 && (
+							<span class="text-neutral-300" aria-hidden="true">/</span>
+						)}
+					</>
+				))
+			)}
+		</div>
 	</div>
 
 	{series && (
@@ -102,7 +117,7 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || "";
 							</span>
 						) : (
 							<a
-								class="text-link no-underline text-lg"
+								class="block py-0.5 text-link no-underline text-lg link-invert-block"
 								href={`/archives/${post.id}`}
 							>
 								<span class="text-sm block">
@@ -126,8 +141,10 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || "";
 		<br />
 		This post is licensed under
 		<a
-			class="text-link"
+			class="text-link link-invert"
 			href="https://creativecommons.org/licenses/by-nc-sa/4.0/deed"
+			target="_blank"
+			rel="noreferrer noopener"
 		>
 			CC-BY-NC-SA 4.0
 		</a>
@@ -146,7 +163,7 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || "";
 					<a
 						href={`/archives/${series.posts[seriesPrev].id}`}
 						rel="prev"
-						class="mb-5 text-white inline-block max-lg:w-full"
+						class="mb-5 px-2 py-1 text-white inline-block max-lg:w-full link-invert-on-pink"
 					>
 						<span class="text-lg">←上一篇</span>
 						<span class="block">
@@ -159,7 +176,7 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || "";
 					<a
 						href={`/archives/${series.posts[seriesNext].id}`}
 						rel="next"
-						class="mb-5 text-white ml-auto text-right inline-block max-lg:w-full"
+						class="mb-5 px-2 py-1 text-white ml-auto text-right inline-block max-lg:w-full link-invert-on-pink"
 					>
 						<span class="text-lg">下一篇→</span>
 						<br />
@@ -170,27 +187,35 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || "";
 	</div>
 )}
 
-<div class="max-w-[1024px] text-content mx-auto lg:grid lg:grid-cols-2 lg:justify-stretch mt-10">
-	{nextPost && (
-		<a
-			href={`/archives/${nextPost.id}`}
-			rel="next"
-			class="border-l border-t border-b max-lg:border-r rounded-l p-3 mb-5 text-link block max-lg:w-full"
-		>
-			<span class="text-lg">←新一篇</span>
-			<br />
-			{nextPost.data.title}
-		</a>
-	)}
+<div class="max-w-[1024px] text-content mx-auto mt-10 mb-5 lg:grid lg:grid-cols-2 lg:justify-stretch">
 	{prevPost && (
 		<a
 			href={`/archives/${prevPost.id}`}
 			rel="prev"
-			class="border rounded-r p-3 mb-5 text-md text-link text-right block max-lg:w-full"
+			class={
+				"p-3 text-link block max-lg:w-full link-invert-block " +
+				(nextPost
+					? "border-t border-l max-lg:border-r max-lg:rounded-t lg:border-b lg:rounded-l"
+					: "border rounded")
+			}
 		>
-			<span class="text-lg">旧一篇→</span>
+			<span class="text-lg">←旧一篇</span>
 			<br />
 			{prevPost.data.title}
+		</a>
+	)}
+	{nextPost && (
+		<a
+			href={`/archives/${nextPost.id}`}
+			rel="next"
+			class={
+				"border p-3 text-md text-link text-right block max-lg:w-full link-invert-block " +
+				(prevPost ? "max-lg:rounded-b lg:rounded-r" : "rounded lg:col-start-2")
+			}
+		>
+			<span class="text-lg">新一篇→</span>
+			<br />
+			{nextPost.data.title}
 		</a>
 	)}
 </div>
@@ -238,31 +263,38 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || "";
 	.prose .icon.icon-link::before {
 		content: "#";
 		color: #c9717e;
-
 		display: inline-block;
-		padding-right: 3px;
 		opacity: 0;
-
 		transition: 0.1s;
 	}
 
-	.prose h1:hover .icon.icon-link::before,
-	.prose h2:hover .icon.icon-link::before,
-	.prose h3:hover .icon.icon-link::before,
-	.prose h4:hover .icon.icon-link::before,
-	.prose h5:hover .icon.icon-link::before,
-	.prose h6:hover .icon.icon-link::before {
+	#content h1,
+	#content h2,
+	#content h3,
+	#content h4,
+	#content h5,
+	#content h6 {
+		position: relative;
+		scroll-margin-top: 1.5rem;
+	}
+
+	#content :is(h1, h2, h3, h4, h5, h6) > a[aria-hidden="true"]:first-child {
+		position: absolute;
+		right: 100%;
+		top: 0;
+		padding-right: 0.25em;
+		text-decoration: none;
+	}
+
+	#content :is(h1, h2, h3, h4, h5, h6):hover .icon.icon-link::before,
+	#content :is(h1, h2, h3, h4, h5, h6) > a[aria-hidden="true"]:first-child:focus .icon.icon-link::before {
 		opacity: 1;
-		transition: 0.1s;
 	}
 
-	.prose h1,
-	.prose h2,
-	.prose h3,
-	.prose h4,
-	.prose h5,
-	.prose h6 {
-		transform: translateX(-0.8em);
+	.prose h1.post-title {
+		font-size: 1.85rem;
+		line-height: 1.3;
+		transform: translateX(-20px);
 	}
 
 	a:focus.icon.icon-link,

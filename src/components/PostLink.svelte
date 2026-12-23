@@ -4,7 +4,7 @@
 	import FormattedDate from "./FormattedDate.svelte";
 	import { generateDescriptionFromHtml } from "../utils/description";
 
-	export let description: string,
+	export let description: string | undefined = undefined,
 		title: string,
 		href: string,
 		date: Date,
@@ -14,49 +14,57 @@
 		html: string = "";
 </script>
 
-<div class="post-link mb-5 border-b border-gray-100 p-2">
+<article class="post-link mb-6 border-b border-neutral-100 pb-6 pt-1">
 	{#if header}
-		<img class="pb-2" src={header} alt="Header image of {title}" />
+		<a {href} class="mb-3 block">
+			<img
+				class="w-full"
+				src={header}
+				alt={`Header image of ${title}`}
+				loading="lazy"
+				decoding="async"
+			/>
+		</a>
 	{/if}
 	<div>
-		<FormattedDate {date} />
-		<h2 class="text-link text-3xl link-hover">
-			<a {href}>
-				<strong>{title}</strong>
+		<div class="text-sm text-[#888]">
+			<FormattedDate {date} />
+		</div>
+		<h2 class="mt-1 text-2xl font-bold leading-snug text-link sm:text-3xl">
+			<a class="link-invert" {href}>
+				{title}
 			</a>
 		</h2>
-		<div class="flex flex-row items-center gap-2 mt-3 text-sm">
-			<MdiTag class="inline-block" />
-			<span class="flex flex-row gap-1">
+		<div class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-neutral-600">
+			<div class="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+				<MdiTag class="shrink-0" />
 				{#if tags.length !== 0}
 					{#each tags as tag, i}
-						<span>
-							<a class="link-hover" href="/tags/{tag}">{tag}</a>
-							{#if i !== tags.length - 1}/{/if}
-						</span>
+						<a class="text-neutral-700 link-invert-ink" href="/tags/{tag}">{tag}</a>
+						{#if i !== tags.length - 1}
+							<span class="text-neutral-300" aria-hidden="true">/</span>
+						{/if}
 					{/each}
 				{:else}
-					无标签
+					<span class="text-neutral-400">无标签</span>
 				{/if}
-			</span>
-			<MdiCollection class="inline" />
-			<span class="flex flex-row gap-1">
+			</div>
+			<div class="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+				<MdiCollection class="shrink-0" />
 				{#if categories.length !== 0}
 					{#each categories as category, i}
-						<span>
-							<a class="link-hover" href="/categories/{category}"
-								>{category}</a
-							>
-							{#if i !== categories.length - 1}/{/if}
-						</span>
+						<a class="text-neutral-700 link-invert-ink" href="/categories/{category}">{category}</a>
+						{#if i !== categories.length - 1}
+							<span class="text-neutral-300" aria-hidden="true">/</span>
+						{/if}
 					{/each}
 				{:else}
-					无分类
+					<span class="text-neutral-400">无分类</span>
 				{/if}
-			</span>
+			</div>
 		</div>
-		<p class="mt-2 text-content">
+		<p class="mt-3 leading-relaxed text-content text-neutral-700">
 			{description ?? generateDescriptionFromHtml(html)}
 		</p>
 	</div>
-</div>
+</article>

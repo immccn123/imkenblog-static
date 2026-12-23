@@ -14,7 +14,12 @@ const posts = category ? (filtered[category] ?? []) : [];
 ---
 
 <Basic title={`${category} | Imken发电厂`}>
-	<h1 class="text-3xl font-bold mb-2">分类：{category}</h1>
+	<div class="mb-5 flex items-baseline justify-between border-b border-neutral-100 pb-3">
+		<h1 class="text-2xl font-bold text-neutral-800">
+			分类：{category}
+		</h1>
+		<span class="text-sm text-neutral-400">共 {posts.length} 篇</span>
+	</div>
 	<div id="post-list">
 		<Pagination {posts} page={1} totalPages={1} hidePaginator />
 	</div>

@@ -11,17 +11,103 @@
 	--text-content: 0.95em;
 }
 
-a:focus,
-a:active {
+a:focus-visible {
 	outline: gainsboro dotted 1px;
 }
 
-.link-hover:hover {
-	text-decoration: underline;
+.blog-site a.link-invert,
+.blog-site a.link-invert-ink,
+.blog-site #content a:not([aria-hidden="true"]):not(:has(> img:only-child)),
+.blog-site .prose blockquote a,
+.blog-site footer a.text-link,
+.blog-site footer #friend-link a {
+	text-decoration-skip-ink: none;
+	box-decoration-break: clone;
+	-webkit-box-decoration-break: clone;
+}
+
+/* Hover: outline only */
+.blog-site a.link-invert:hover,
+.blog-site a.link-invert-ink:hover,
+.blog-site a.link-invert-block:hover,
+.blog-site a.link-invert-on-pink:hover,
+.blog-site #content a:not([aria-hidden="true"]):not(:has(> img:only-child)):hover,
+.blog-site .prose blockquote a:hover,
+.blog-site footer a.text-link:hover,
+.blog-site footer #friend-link a:hover {
+	outline: 1px dotted currentColor;
+	outline-offset: 2px;
+}
+
+/* Focus / Active: dark-ink links -> black bg + white text + thick white underline */
+.blog-site #content a:not([aria-hidden="true"]):not(:has(> img:only-child)):is(:focus, :active),
+.blog-site a.link-invert-ink:is(:focus, :active) {
+	background-color: #171717;
+	color: #ffffff;
+	text-decoration-line: underline;
+	text-decoration-color: #ffffff;
+	text-decoration-thickness: 0.16em;
+	text-underline-offset: 0.12em;
+	padding-top: 0.04em;
+	padding-bottom: 0.18em;
+	box-shadow: 0.1em 0 0 #171717, -0.1em 0 0 #171717;
+	outline: none;
+}
+
+.blog-site #content a:not([aria-hidden="true"]):is(:focus, :active) code {
+	color: #ffffff;
+}
+
+/* Focus / Active: impink inline links -> impink bg + white text + thick white underline */
+.blog-site a.link-invert:is(:focus, :active),
+.blog-site .prose blockquote a:is(:focus, :active),
+.blog-site footer a.text-link:is(:focus, :active),
+.blog-site footer #friend-link a:is(:focus, :active) {
+	background-color: #c9717e;
+	color: #ffffff;
+	text-decoration-line: underline;
+	text-decoration-color: #ffffff;
+	text-decoration-thickness: 0.16em;
+	text-underline-offset: 0.12em;
+	padding-top: 0.04em;
+	padding-bottom: 0.18em;
+	box-shadow: 0.1em 0 0 #c9717e, -0.1em 0 0 #c9717e;
+	outline: none;
+}
+
+/* Focus / Active: block/padded links (nav, TOC, prev/next, series list) */
+.blog-site a.link-invert-block {
+	text-decoration-skip-ink: none;
+}
+
+.blog-site a.link-invert-block:is(:focus, :active) {
+	background-color: #c9717e;
+	color: #ffffff;
+	border-color: #c9717e;
+	text-decoration-line: underline;
+	text-decoration-color: #ffffff;
+	text-decoration-thickness: 0.15em;
+	text-underline-offset: 0.16em;
+	outline: none;
+}
+
+/* Focus / Active: inverse on solid impink banner (series prev/next) */
+.blog-site a.link-invert-on-pink {
+	text-decoration-skip-ink: none;
+}
+
+.blog-site a.link-invert-on-pink:is(:focus, :active) {
+	background-color: #ffffff;
+	color: #c9717e;
+	text-decoration-line: underline;
+	text-decoration-color: #c9717e;
+	text-decoration-thickness: 0.15em;
+	text-underline-offset: 0.16em;
+	outline: none;
 }
 
 body {
-	font-family: "Source Han Serif SC VF";
+	font-family: "Source Han Serif SC VF", "Noto Serif SC", Georgia, serif;
 }
 
 

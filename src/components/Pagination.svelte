@@ -6,8 +6,8 @@
 	import MdiChevronDoubleRight from "~icons/mdi/chevron-double-right";
 
 	export let posts;
-	export let page;
-	export let totalPages;
+	export let page = 1;
+	export let totalPages = 1;
 	export let hidePaginator: boolean = false;
 
 	const getDisplayedPages = () => {
@@ -37,30 +37,33 @@
 </div>
 
 {#if !hidePaginator}
-	<div class="paginator">
+	<nav class="paginator" aria-label="分页导航">
 		<div class="flex justify-end space-x-2 mt-4">
 			{#if page > 1}
 				<a
-					class="bg-black text-white w-6 h-6 text-center rounded-full"
+					class="inline-flex items-center justify-center bg-black text-white w-6 h-6 rounded-full"
 					href="/"
+					aria-label="首页"
 				>
-					<MdiChevronDoubleLeft class="inline-block" />
+					<MdiChevronDoubleLeft />
 				</a>
 
 				<a
-					class="bg-black text-white text-center w-6 h-6 rounded-full"
+					class="inline-flex items-center justify-center bg-black text-white w-6 h-6 rounded-full"
 					href={page === 2 ? "/" : `/page/${page - 1}`}
+					aria-label="上一页"
 				>
-					<MdiChevronLeft class="inline-block" />
+					<MdiChevronLeft />
 				</a>
 			{/if}
 
 			{#each getDisplayedPages() as p}
 				<a
-					class="rounded-full text-center w-6 h-6 {page !== p
+					class="inline-flex items-center justify-center rounded-full w-6 h-6 {page !== p
 						? 'text-white bg-black'
 						: 'text-black'}"
 					href={p === 1 ? "/" : `/page/${p}`}
+					aria-current={page === p ? "page" : undefined}
 				>
 					{p}
 				</a>
@@ -68,21 +71,23 @@
 
 			{#if page < totalPages}
 				<a
-					class="bg-black text-white w-6 h-6 text-center rounded-full"
+					class="inline-flex items-center justify-center bg-black text-white w-6 h-6 rounded-full"
 					href={`/page/${page + 1}`}
+					aria-label="下一页"
 				>
-					<MdiChevronRight class="inline-block" />
+					<MdiChevronRight />
 				</a>
 
 				<a
-					class="bg-black text-white w-6 h-6 text-center rounded-full"
+					class="inline-flex items-center justify-center bg-black text-white w-6 h-6 rounded-full"
 					href={`/page/${totalPages}`}
+					aria-label="末页"
 				>
-					<MdiChevronDoubleRight class="inline-block" />
+					<MdiChevronDoubleRight />
 				</a>
 			{/if}
 		</div>
-	</div>
+	</nav>
 {:else}
 	没有更多内容了哦
 {/if}

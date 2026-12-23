@@ -37,13 +37,14 @@ type Props = {
 };
 
 const { post, prev, next, series } = Astro.props;
-const { Content } = await render(post);
+const { Content, headings } = await render(post);
 ---
 
 <Basic
 	title={post.data.title + " | Imken发电厂"}
 	description={post.data.description ??
 		generateDescriptionFromHtml(post.rendered?.html ?? "没有描述")}
+	{headings}
 >
 	<BlogPost {post} {prev} {next} {series}>
 		<Content />
