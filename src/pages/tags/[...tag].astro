@@ -14,12 +14,10 @@ const posts = tag ? (filtered[tag] ?? []) : [];
 ---
 
 <Basic title={`${tag} | Imken发电厂`}>
-	<div class="mb-5 flex items-baseline justify-between border-b border-neutral-100 pb-3">
-		<h1 class="text-2xl font-bold text-neutral-800">
-			标签：{tag}
-		</h1>
-		<span class="text-sm text-neutral-400">共 {posts.length} 篇</span>
-	</div>
+	<h1 class="mb-5 flex items-center gap-2.5 text-2xl font-bold text-neutral-800 dark:text-neutral-100">
+		<span class="heading-dots" aria-hidden="true"></span>
+		<span>标签：{tag}</span>
+	</h1>
 	<div id="post-list">
 		<Pagination {posts} page={1} totalPages={1} hidePaginator />
 	</div>

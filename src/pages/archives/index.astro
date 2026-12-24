@@ -4,16 +4,12 @@ import Timeline from "../../components/Timeline.svelte";
 import { getTimeline } from "../../utils/posts";
 
 const timeline = await getTimeline();
-const totalPosts = timeline.reduce(
-	(sum, year) => sum + year.months.reduce((mSum, m) => mSum + m.posts.length, 0),
-	0
-);
 ---
 
 <Basic title={"归档 | Imken发电厂"}>
-	<div class="mb-6 flex items-baseline justify-between border-b border-neutral-100 pb-3">
-		<h1 class="text-2xl font-bold text-neutral-800">归档</h1>
-		<span class="text-sm text-[#888]">共 {totalPosts} 篇</span>
-	</div>
+	<h1 class="mb-6 flex items-center gap-2.5 text-2xl font-bold text-neutral-800 dark:text-neutral-100">
+		<span class="heading-dots" aria-hidden="true"></span>
+		<span>归档</span>
+	</h1>
 	<Timeline timeline={timeline} />
 </Basic>

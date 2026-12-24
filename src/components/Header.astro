@@ -22,14 +22,14 @@ const navLinks = [
 					<span>Imken 发电厂</span>
 				</a>
 			</div>
-			<div id="site-desc" class="mt-2 mb-5 text-neutral-500">你好呀！</div>
+			<div id="site-desc" class="mt-2 mb-5 text-neutral-500 dark:text-neutral-400">你好呀！</div>
 		</div>
 
 		<div class="relative">
 			<button
 				id="mobile-nav-toggle"
 				type="button"
-				class="inline-flex items-center justify-center rounded border border-neutral-200 bg-neutral-50 px-2 py-1 text-lg text-neutral-700 md:hidden"
+				class="inline-flex items-center justify-center rounded border border-neutral-200 bg-paper px-2 py-1 text-lg text-neutral-700 dark:border-neutral-800 dark:text-neutral-300 md:hidden"
 				aria-controls="mobile-nav"
 				aria-expanded="false"
 				aria-label="导航菜单"
@@ -40,14 +40,14 @@ const navLinks = [
 			<nav
 				id="mobile-nav"
 				aria-label="主导航"
-				class="z-50 max-md:absolute max-md:left-0 max-md:top-full max-md:mt-2 max-md:hidden max-md:min-w-[200px] max-md:rounded-lg max-md:border max-md:border-neutral-200 max-md:bg-white max-md:p-3 max-md:shadow-lg"
+				class="font-sans z-50 max-md:absolute max-md:left-0 max-md:top-full max-md:mt-2 max-md:hidden max-md:min-w-[200px] max-md:rounded max-md:border max-md:border-neutral-200 max-md:bg-paper max-md:p-3 dark:max-md:border-neutral-800"
 			>
-				<ul id="main-nav" class="flex flex-col gap-1.5 md:flex-row md:items-center md:gap-4">
+				<ul id="main-nav" class="flex flex-col gap-1.5 md:flex-row md:items-center md:gap-5">
 					{
 						navLinks.map((link) => (
 							<li>
 								<a
-									class="block rounded-md px-2.5 py-1 text-link link-invert-block"
+									class="block px-1.5 py-0.5 text-link link-invert-block max-md:rounded-md max-md:px-2.5 max-md:py-1"
 									href={link.href}
 									target={link.target || undefined}
 									rel={link.target ? "noreferrer noopener" : undefined}
@@ -60,7 +60,7 @@ const navLinks = [
 					<li class="grow max-md:hidden"></li>
 					<li>
 						<a
-							class="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-link link-invert-block"
+							class="inline-flex items-center gap-1 px-1.5 py-0.5 text-link link-invert-block max-md:rounded-md max-md:px-2.5 max-md:py-1"
 							href="/feed"
 							target="_blank"
 						>
@@ -71,7 +71,7 @@ const navLinks = [
 			</nav>
 		</div>
 
-		<hr class="mt-3 border-neutral-200" />
+		<div class="mt-3 h-px w-full bg-neutral-200 dark:bg-neutral-800" aria-hidden="true"></div>
 	</header>
 </div>
 

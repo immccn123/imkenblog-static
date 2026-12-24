@@ -14,7 +14,7 @@
 		html: string = "";
 </script>
 
-<article class="post-link mb-6 border-b border-neutral-100 pb-6 pt-1">
+<article class="post-link mb-6 border-b border-neutral-100 pb-6 pt-1 dark:border-neutral-800/80">
 	{#if header}
 		<a {href} class="mb-3 block">
 			<img
@@ -27,7 +27,7 @@
 		</a>
 	{/if}
 	<div>
-		<div class="text-sm text-[#888]">
+		<div class="text-sm text-[#888] dark:text-[#8f8983]">
 			<FormattedDate {date} />
 		</div>
 		<h2 class="mt-1 text-2xl font-bold leading-snug text-link sm:text-3xl">
@@ -35,35 +35,35 @@
 				{title}
 			</a>
 		</h2>
-		<div class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-neutral-600">
+		<div class="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-neutral-600 dark:text-neutral-400">
 			<div class="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
 				<MdiTag class="shrink-0" />
 				{#if tags.length !== 0}
 					{#each tags as tag, i}
-						<a class="text-neutral-700 link-invert-ink" href="/tags/{tag}">{tag}</a>
+						<a class="text-neutral-700 dark:text-neutral-300 link-invert-ink" href="/tags/{tag}">{tag}</a>
 						{#if i !== tags.length - 1}
-							<span class="text-neutral-300" aria-hidden="true">/</span>
+							<span class="text-neutral-300 dark:text-neutral-700" aria-hidden="true">/</span>
 						{/if}
 					{/each}
 				{:else}
-					<span class="text-neutral-400">无标签</span>
+					<span class="text-neutral-400 dark:text-neutral-500">无标签</span>
 				{/if}
 			</div>
 			<div class="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
 				<MdiCollection class="shrink-0" />
 				{#if categories.length !== 0}
 					{#each categories as category, i}
-						<a class="text-neutral-700 link-invert-ink" href="/categories/{category}">{category}</a>
+						<a class="text-neutral-700 dark:text-neutral-300 link-invert-ink" href="/categories/{category}">{category}</a>
 						{#if i !== categories.length - 1}
-							<span class="text-neutral-300" aria-hidden="true">/</span>
+							<span class="text-neutral-300 dark:text-neutral-700" aria-hidden="true">/</span>
 						{/if}
 					{/each}
 				{:else}
-					<span class="text-neutral-400">无分类</span>
+					<span class="text-neutral-400 dark:text-neutral-500">无分类</span>
 				{/if}
 			</div>
 		</div>
-		<p class="mt-3 leading-relaxed text-content text-neutral-700">
+		<p class="mt-3 leading-relaxed text-content text-neutral-700 dark:text-[#cbc5be]">
 			{description ?? generateDescriptionFromHtml(html)}
 		</p>
 	</div>

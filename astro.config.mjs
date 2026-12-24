@@ -45,7 +45,10 @@ export default defineConfig({
 				[
 					rehypeShiki,
 					{
-						theme: "vitesse-light",
+						themes: {
+							light: "vitesse-light",
+							dark: "vitesse-dark",
+						},
 						transformers: [transformerNotationDiff(), transformerNotationHighlight()],
 					},
 				],

@@ -2,10 +2,10 @@
 	import MdiArrowUp from "~icons/mdi/arrow-up";
 </script>
 
-<footer class="mt-5 w-full border-t border-gray-100 py-5 text-base text-content">
+<footer class="mt-5 w-full py-5 text-base text-content">
 	<div>
 		<a
-			class="block h-8 w-8 rounded-full bg-black text-white"
+			class="block h-8 w-8 rounded-full bg-black text-white dark:bg-[#e6e2de] dark:text-[#141313]"
 			href="#header"
 			aria-label="回到顶部"
 			on:click|preventDefault={() =>

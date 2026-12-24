@@ -1,4 +1,5 @@
 @import url("https://static.imken.moe/fonts/SourceHanSerifSC-VF/main.css");
+@import "@fontsource-variable/ibm-plex-sans/wght.css";
 @import "tailwindcss";
 @plugin '@tailwindcss/typography';
 
@@ -6,9 +7,28 @@
 	--color-link: #cc9aa2;
 	--color-impink: #cc9aa2;
 	--color-base: #666;
+	--color-paper: #fcfbfa;
+	--color-surface: #f5f3f0;
+
+	--font-serif: "Source Han Serif SC VF", "Noto Serif SC", Georgia, serif;
+	--font-sans: "IBM Plex Sans Variable", "IBM Plex Sans", "PingFang SC", "HarmonyOS Sans SC", "MiSans", "Source Han Sans SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
 
 	--text-sm: 0.85em;
 	--text-content: 0.95em;
+}
+
+:root {
+	color-scheme: light dark;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root {
+		--color-link: #d6a3ab;
+		--color-impink: #d6a3ab;
+		--color-base: #a39d97;
+		--color-paper: #141313;
+		--color-surface: #1e1c1c;
+	}
 }
 
 a:focus-visible {
@@ -56,6 +76,8 @@ a:focus-visible {
 
 .blog-site #content a:not([aria-hidden="true"]):is(:focus, :active) code {
 	color: #ffffff;
+	background-color: transparent;
+	border-color: rgba(255, 255, 255, 0.45);
 }
 
 /* Focus / Active: impink inline links -> impink bg + white text + thick white underline */
@@ -107,7 +129,7 @@ a:focus-visible {
 }
 
 body {
-	font-family: "Source Han Serif SC VF", "Noto Serif SC", Georgia, serif;
+	font-family: var(--font-serif);
 }
 
 
@@ -116,13 +138,88 @@ body {
 }
 
 .spoiler {
-	background-color: #252525;
-	color: #252525;
-	padding: 0 0.25em;
-	border-radius: 2px;
-	transition: color 0.15s ease, background-color 0.15s ease;
+	background-color: #1c1c1c;
+	color: transparent;
+	padding: 0 0.3em;
+	border-radius: 0;
 }
 
-.spoiler:hover {
-	color: #fff;
+.spoiler:hover,
+.spoiler:focus,
+.spoiler:active {
+	color: #ffffff;
+}
+
+@media (prefers-color-scheme: dark) {
+	.blog-site #content a:not([aria-hidden="true"]):not(:has(> img:only-child)):is(:focus, :active),
+	.blog-site a.link-invert-ink:is(:focus, :active) {
+		background-color: #e6e2de;
+		color: #141313;
+		text-decoration-color: #141313;
+		box-shadow: 0.1em 0 0 #e6e2de, -0.1em 0 0 #e6e2de;
+	}
+
+	.blog-site #content a:not([aria-hidden="true"]):is(:focus, :active) code {
+		color: #141313;
+		border-color: rgba(20, 19, 19, 0.35);
+	}
+
+	.blog-site a.link-invert:is(:focus, :active),
+	.blog-site .prose blockquote a:is(:focus, :active),
+	.blog-site footer a.text-link:is(:focus, :active),
+	.blog-site footer #friend-link a:is(:focus, :active) {
+		background-color: #d88491;
+		color: #141313;
+		text-decoration-color: #141313;
+		box-shadow: 0.1em 0 0 #d88491, -0.1em 0 0 #d88491;
+	}
+
+	.blog-site a.link-invert-block:is(:focus, :active) {
+		background-color: #d88491;
+		color: #141313;
+		border-color: #d88491;
+		text-decoration-color: #141313;
+	}
+
+	.blog-site a.link-invert-on-pink:is(:focus, :active) {
+		background-color: #141313;
+		color: #d88491;
+		text-decoration-color: #d88491;
+	}
+
+	.shiki,
+	.shiki span {
+		color: var(--shiki-dark) !important;
+		background-color: var(--shiki-dark-bg) !important;
+	}
+
+	::selection {
+		background-color: #d884913d;
+	}
+
+	.spoiler {
+		background-color: #2f2b2b;
+	}
+
+	.spoiler:hover,
+	.spoiler:focus,
+	.spoiler:active {
+		color: #f5f2ef;
+	}
+}
+
+.heading-dots {
+	display: inline-flex;
+	flex-direction: column;
+	gap: 4px;
+	flex-shrink: 0;
+}
+
+.heading-dots::before,
+.heading-dots::after {
+	content: "";
+	display: block;
+	width: 3px;
+	height: 3px;
+	background-color: var(--color-impink);
 }

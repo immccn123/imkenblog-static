@@ -1,0 +1,133 @@
+---
+import Basic from "../layouts/Basic.astro";
+---
+
+<Basic title="404 | Imken发电厂" description="页面不存在">
+	<section class="notfound-root relative overflow-hidden">
+		<!-- Arknights-style ultra-faint drafting arcs and hollow square intersections -->
+		<svg
+			aria-hidden="true"
+			class="notfound-drafting pointer-events-none absolute inset-0 h-full w-full"
+			viewBox="0 0 800 420"
+			preserveAspectRatio="xMidYMid slice"
+			fill="none"
+		>
+			<g stroke="var(--drafting-line)" stroke-width="1">
+				<circle cx="520" cy="210" r="195" />
+				<circle cx="310" cy="250" r="240" />
+				<line x1="90" y1="14" x2="760" y2="334" />
+				<line x1="680" y1="-15" x2="290" y2="396" />
+			</g>
+			<!-- Tiny hollow squares at exact arc/line intersections -->
+			<g fill="var(--color-paper)" stroke="var(--drafting-node)" stroke-width="1.2">
+				<rect x="422.9" y="37" width="5" height="5" />
+				<rect x="620.8" y="42.1" width="5" height="5" />
+				<rect x="357.8" y="319.4" width="5" height="5" />
+				<rect x="169.8" y="50.9" width="5" height="5" />
+			</g>
+		</svg>
+
+		<!-- Upper open-paper canvas -->
+		<div class="relative flex min-h-[210px] flex-col items-center justify-center px-4 py-14 text-center sm:min-h-[240px]">
+			<div aria-hidden="true" class="notfound-bg-code pointer-events-none select-none font-sans font-bold">
+				404
+			</div>
+			<h1 class="relative z-10 text-3xl font-bold tracking-wide text-neutral-800 dark:text-neutral-100 sm:text-4xl">
+				页面不存在
+			</h1>
+			<p class="relative z-10 mt-3 text-sm text-neutral-500 dark:text-neutral-400">
+				你访问的地址不存在，或者已经被移动。
+			</p>
+		</div>
+
+		<!-- Horizon line with single monochrome impink anchor -->
+		<div aria-hidden="true" class="relative z-10 flex items-start">
+			<span class="h-px flex-1 bg-neutral-200 dark:bg-neutral-800"></span>
+			<span class="h-[2px] w-10 shrink-0 bg-impink"></span>
+			<span class="h-px flex-1 bg-neutral-200 dark:bg-neutral-800"></span>
+		</div>
+
+		<!-- Lower open canvas -->
+		<div class="relative z-10 flex min-h-[130px] flex-col items-center justify-center px-4 py-10">
+			<div class="flex flex-wrap items-center justify-center gap-8 font-sans text-sm">
+				<a href="/" class="text-link link-invert">返回首页</a>
+				<a href="/archives" class="text-link link-invert">浏览归档</a>
+			</div>
+		</div>
+	</section>
+</Basic>
+
+<style>
+	.notfound-root {
+		--drafting-line: rgba(23, 23, 23, 0.08);
+		--drafting-node: rgba(23, 23, 23, 0.28);
+	}
+
+	@media (prefers-color-scheme: dark) {
+		.notfound-root {
+			--drafting-line: rgba(255, 255, 255, 0.08);
+			--drafting-node: rgba(255, 255, 255, 0.3);
+		}
+	}
+
+	.notfound-bg-code {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		font-size: clamp(7.5rem, 22vw, 11.5rem);
+		line-height: 1;
+		letter-spacing: 0.06em;
+		color: transparent;
+		-webkit-text-fill-color: transparent;
+		background-image: repeating-linear-gradient(
+			-45deg,
+			rgba(23, 23, 23, 0.14) 0px,
+			rgba(23, 23, 23, 0.14) 1.5px,
+			transparent 1.5px,
+			transparent 5px
+		);
+		-webkit-background-clip: text;
+		background-clip: text;
+		-webkit-mask-image: linear-gradient(
+			to bottom,
+			rgba(0, 0, 0, 0.2) 0%,
+			rgba(0, 0, 0, 0.95) 55%,
+			rgba(0, 0, 0, 0.35) 100%
+		);
+		mask-image: linear-gradient(
+			to bottom,
+			rgba(0, 0, 0, 0.2) 0%,
+			rgba(0, 0, 0, 0.95) 55%,
+			rgba(0, 0, 0, 0.35) 100%
+		);
+	}
+
+	@media (prefers-color-scheme: dark) {
+		.notfound-bg-code {
+			background-image: repeating-linear-gradient(
+				-45deg,
+				rgba(255, 255, 255, 0.14) 0px,
+				rgba(255, 255, 255, 0.14) 1.5px,
+				transparent 1.5px,
+				transparent 5px
+			);
+		}
+	}
+
+	.notfound-drafting {
+		-webkit-mask-image: radial-gradient(
+			ellipse 72% 72% at 50% 50%,
+			rgba(0, 0, 0, 1) 25%,
+			rgba(0, 0, 0, 0.45) 68%,
+			transparent 100%
+		);
+		mask-image: radial-gradient(
+			ellipse 72% 72% at 50% 50%,
+			rgba(0, 0, 0, 1) 25%,
+			rgba(0, 0, 0, 0.45) 68%,
+			transparent 100%
+		);
+	}
+</style>

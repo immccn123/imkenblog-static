@@ -37,11 +37,11 @@
 </div>
 
 {#if !hidePaginator}
-	<nav class="paginator" aria-label="分页导航">
+	<nav class="paginator font-sans" aria-label="分页导航">
 		<div class="flex justify-end space-x-2 mt-4">
 			{#if page > 1}
 				<a
-					class="inline-flex items-center justify-center bg-black text-white w-6 h-6 rounded-full"
+					class="inline-flex items-center justify-center bg-black text-white dark:bg-[#e6e2de] dark:text-[#141313] w-6 h-6 rounded-full"
 					href="/"
 					aria-label="首页"
 				>
@@ -49,7 +49,7 @@
 				</a>
 
 				<a
-					class="inline-flex items-center justify-center bg-black text-white w-6 h-6 rounded-full"
+					class="inline-flex items-center justify-center bg-black text-white dark:bg-[#e6e2de] dark:text-[#141313] w-6 h-6 rounded-full"
 					href={page === 2 ? "/" : `/page/${page - 1}`}
 					aria-label="上一页"
 				>
@@ -60,8 +60,8 @@
 			{#each getDisplayedPages() as p}
 				<a
 					class="inline-flex items-center justify-center rounded-full w-6 h-6 {page !== p
-						? 'text-white bg-black'
-						: 'text-black'}"
+						? 'text-white bg-black dark:text-[#141313] dark:bg-[#e6e2de]'
+						: 'text-black dark:text-[#e6e2de]'}"
 					href={p === 1 ? "/" : `/page/${p}`}
 					aria-current={page === p ? "page" : undefined}
 				>
@@ -71,7 +71,7 @@
 
 			{#if page < totalPages}
 				<a
-					class="inline-flex items-center justify-center bg-black text-white w-6 h-6 rounded-full"
+					class="inline-flex items-center justify-center bg-black text-white dark:bg-[#e6e2de] dark:text-[#141313] w-6 h-6 rounded-full"
 					href={`/page/${page + 1}`}
 					aria-label="下一页"
 				>
@@ -79,7 +79,7 @@
 				</a>
 
 				<a
-					class="inline-flex items-center justify-center bg-black text-white w-6 h-6 rounded-full"
+					class="inline-flex items-center justify-center bg-black text-white dark:bg-[#e6e2de] dark:text-[#141313] w-6 h-6 rounded-full"
 					href={`/page/${totalPages}`}
 					aria-label="末页"
 				>
@@ -89,5 +89,5 @@
 		</div>
 	</nav>
 {:else}
-	没有更多内容了哦
+	<span class="font-sans">没有更多内容了哦</span>
 {/if}

@@ -58,19 +58,25 @@
 <aside class="{klass} space-y-6" itemscope itemtype="https://schema.org/WPSidebar">
 	{#if tocHeadings.length > 0}
 		<nav aria-label="文章目录" class="hidden md:block">
-			<p class="mb-2 text-lg font-bold text-gray-800">目录</p>
+			<p class="mb-2 text-lg font-bold text-gray-800 dark:text-neutral-200">目录</p>
 			<ul class="max-h-[52vh] space-y-1 overflow-y-auto pr-1 text-sm">
 				{#each tocHeadings as h (h.slug)}
 					<li style="padding-left: {(h.depth - 2) * 0.75}rem;">
 						<a
 							href={`#${h.slug}`}
-							class="block truncate border-l-2 py-1 pl-2 link-invert-block {activeSlug ===
+							class="flex items-center gap-2 py-1 pl-1 link-invert-block {activeSlug ===
 							h.slug
-								? 'border-impink font-semibold text-[#a35b63]'
-								: 'border-transparent text-gray-600'}"
+								? 'font-semibold text-[#a35b63] dark:text-[#e2a3ad]'
+								: 'text-gray-600 dark:text-neutral-400'}"
 							title={h.text}
 						>
-							{h.text}
+							<span
+								aria-hidden="true"
+								class="toc-dot h-1.5 w-1.5 shrink-0 border {activeSlug === h.slug
+									? 'is-active border-impink bg-impink'
+									: 'border-neutral-400 bg-transparent dark:border-neutral-600'}"
+							></span>
+							<span class="truncate">{h.text}</span>
 						</a>
 					</li>
 				{/each}
@@ -79,17 +85,21 @@
 	{/if}
 
 	<div>
-		<p class="mb-2 text-lg font-bold text-gray-800">一言</p>
-		<p id="hitokoto" class="text-sm text-gray-600">
+		<p class="mb-2 text-lg font-bold text-gray-800 dark:text-neutral-200">一言</p>
+		<p id="hitokoto" class="text-sm text-gray-600 dark:text-neutral-400">
 			{hitokoto}
 		</p>
 	</div>
 
 	<div>
-		<h5 class="mb-2 text-lg font-bold text-gray-800">近期文章</h5>
-		<ul class="space-y-1 text-sm">
+		<h5 class="mb-2 text-lg font-bold text-gray-800 dark:text-neutral-200">近期文章</h5>
+		<ul class="space-y-1.5 text-sm">
 			{#each recentPosts as post}
-				<li>
+				<li class="flex items-start gap-2">
+					<span
+						aria-hidden="true"
+						class="mt-[7px] h-1.5 w-1.5 shrink-0 border border-neutral-300 dark:border-neutral-700"
+					></span>
 					<a class="text-link link-invert" href={post.url}>
 						{post.title}
 					</a>
@@ -98,3 +108,23 @@
 		</ul>
 	</div>
 </aside>
+
+<style>
+	a.link-invert-block:is(:focus, :active) .toc-dot {
+		border-color: #ffffff;
+	}
+
+	a.link-invert-block:is(:focus, :active) .toc-dot.is-active {
+		background-color: #ffffff;
+	}
+
+	@media (prefers-color-scheme: dark) {
+		a.link-invert-block:is(:focus, :active) .toc-dot {
+			border-color: #141313;
+		}
+
+		a.link-invert-block:is(:focus, :active) .toc-dot.is-active {
+			background-color: #141313;
+		}
+	}
+</style>
