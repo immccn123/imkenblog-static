@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { DeleteObjectCommand, GetObjectCommand } from "@aws-sdk/client-s3";
+import { DeleteObjectsCommand, GetObjectCommand } from "@aws-sdk/client-s3";
 import {
 	createR2Context,
 	guessContentType,
@@ -16,6 +16,7 @@ const IGNORE_NAMES = new Set([".gitkeep", "README.md", ".DS_Store", "Thumbs.db"]
 const args = process.argv.slice(2);
 const dryRun = args.includes("--dry-run");
 const force = args.includes("--force");
+const prune = args.includes("--prune");
 
 function walkAssets(dir, baseDir = dir) {
 	if (!fs.existsSync(dir)) return [];
@@ -74,11 +75,23 @@ async function main() {
 		return false;
 	});
 
-	// 2. Determine files deleted from assets/ since last sync (only delete keys previously managed by assets/)
-	const toDelete = Object.keys(prevManifest).filter((k) => !localByKey.has(k));
+	// 2. Determine files to delete:
+	//    - Default: delete keys previously managed by assets/ that were removed locally
+	//    - With --prune: also delete any legacy/unmanaged keys in R2 not present in assets/
+	const toDeleteSet = new Set(
+		Object.keys(prevManifest).filter((k) => !localByKey.has(k))
+	);
+	if (prune) {
+		for (const key of remoteKeys.keys()) {
+			if (key !== MANIFEST_KEY && !localByKey.has(key)) {
+				toDeleteSet.add(key);
+			}
+		}
+	}
+	const toDelete = [...toDeleteSet];
 
 	console.log(
-		`Sync plan: upload ${toUpload.length}, delete ${toDelete.length}, unchanged ${localFiles.length - toUpload.length}${dryRun ? " [DRY RUN]" : ""}.`
+		`Sync plan: upload ${toUpload.length}, delete ${toDelete.length}, unchanged ${localFiles.length - toUpload.length}${prune ? " [PRUNE]" : ""}${dryRun ? " [DRY RUN]" : ""}.`
 	);
 
 	if (dryRun) return;
@@ -113,16 +126,39 @@ async function main() {
 
 	await Promise.all(Array.from({ length: concurrency }, () => uploadWorker()));
 
-	// Delete removed managed keys from R2
+	// Batch delete removed / pruned keys from R2 (up to 1000 keys per API call)
 	let deleted = 0;
-	for (const key of toDelete) {
+	const batchSize = 1000;
+	for (let i = 0; i < toDelete.length; i += batchSize) {
+		const chunk = toDelete.slice(i, i + batchSize);
 		try {
-			await client.send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
-			deleted++;
-			console.log(`- ${key}`);
+			const res = await client.send(
+				new DeleteObjectsCommand({
+					Bucket: bucket,
+					Delete: {
+						Objects: chunk.map((Key) => ({ Key })),
+						Quiet: false,
+					},
+				})
+			);
+			const deletedCount = res.Deleted?.length ?? 0;
+			deleted += deletedCount;
+			if (chunk.length <= 20) {
+				for (const item of res.Deleted ?? []) {
+					if (item.Key) console.log(`- ${item.Key}`);
+				}
+			} else {
+				console.log(`- Batch deleted ${deletedCount} object(s) from R2.`);
+			}
+			for (const err of res.Errors ?? []) {
+				failed.push({ op: "delete", key: err.Key, error: `${err.Code}: ${err.Message}` });
+				console.error(`Failed delete ${err.Key}: ${err.Code} ${err.Message}`);
+			}
 		} catch (err) {
-			failed.push({ op: "delete", key, error: String(err) });
-			console.error(`Failed delete ${key}:`, err?.message ?? err);
+			for (const key of chunk) {
+				failed.push({ op: "delete", key, error: String(err) });
+			}
+			console.error("Failed batch delete:", err?.message ?? err);
 		}
 	}
 
@@ -131,20 +167,27 @@ async function main() {
 		process.exit(1);
 	}
 
-	// Update manifest stored in R2
-	const nextManifest = {
-		updatedAt: new Date().toISOString(),
-		files: Object.fromEntries(
-			localFiles.map((f) => [f.key, { sha256: f.sha256, size: f.size }])
-		),
-	};
-	await uploadObject(
-		client,
-		bucket,
-		MANIFEST_KEY,
-		Buffer.from(JSON.stringify(nextManifest, null, 2), "utf8"),
-		"application/json; charset=utf-8"
-	);
+	const manifestChanged =
+		uploaded > 0 ||
+		deleted > 0 ||
+		Object.keys(prevManifest).length !== localFiles.length ||
+		localFiles.some((f) => prevManifest[f.key]?.sha256 !== f.sha256);
+
+	if (manifestChanged) {
+		const nextManifest = {
+			updatedAt: new Date().toISOString(),
+			files: Object.fromEntries(
+				localFiles.map((f) => [f.key, { sha256: f.sha256, size: f.size }])
+			),
+		};
+		await uploadObject(
+			client,
+			bucket,
+			MANIFEST_KEY,
+			Buffer.from(JSON.stringify(nextManifest, null, 2), "utf8"),
+			"application/json; charset=utf-8"
+		);
+	}
 
 	console.log(
 		`Synced assets/ -> R2 "${bucket}" (${mediaBaseUrl}): uploaded ${uploaded}, deleted ${deleted}, total managed ${localFiles.length}.`

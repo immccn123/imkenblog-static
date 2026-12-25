@@ -45,6 +45,11 @@
 	let copiedPath = $state<string | null>(null);
 	let copiedTimer: ReturnType<typeof setTimeout> | null = null;
 
+	$effect(() => {
+		void assets;
+		brokenThumbs = {};
+	});
+
 	let uploadInputEl: HTMLInputElement | null = $state(null);
 
 	const uploadTargetScope = $derived<StaticAssetScope>(
@@ -182,7 +187,10 @@
 				class="rounded p-1 text-xs hover:opacity-80"
 				style="color: var(--vsc-muted);"
 				title="刷新资产列表"
-				onclick={onrefresh}
+				onclick={() => {
+					brokenThumbs = {};
+					onrefresh();
+				}}
 			>
 				<span class={loading ? "inline-block animate-spin" : "inline-block"}>↻</span>
 			</button>
