@@ -1,8 +1,16 @@
-import type { EditorPrefs, GitHubConfig, LocalDraft, RepoFileItem } from "./types";
+import type {
+	EditorPrefs,
+	GitHubConfig,
+	LocalDraft,
+	RepoFileItem,
+	StagedAsset,
+} from "./types";
 
 const CONFIG_KEY = "imken_editor_github_config_v1";
 const PREFS_KEY = "imken_editor_prefs_v1";
 const DRAFTS_KEY = "imken_editor_drafts_v1";
+const STAGED_DB_NAME = "imken_editor_staged_assets_v1";
+const STAGED_STORE_NAME = "assets";
 
 export const DEFAULT_GITHUB_CONFIG: GitHubConfig = {
 	token: "",
@@ -106,6 +114,101 @@ export function clearAllDrafts(): void {
 	} catch {
 		// Ignore errors
 	}
+}
+
+function openStagedDb(): Promise<IDBDatabase | null> {
+	if (typeof indexedDB === "undefined") return Promise.resolve(null);
+	return new Promise((resolve) => {
+		try {
+			const req = indexedDB.open(STAGED_DB_NAME, 1);
+			req.onupgradeneeded = () => {
+				const db = req.result;
+				if (!db.objectStoreNames.contains(STAGED_STORE_NAME)) {
+					db.createObjectStore(STAGED_STORE_NAME, { keyPath: "path" });
+				}
+			};
+			req.onsuccess = () => resolve(req.result);
+			req.onerror = () => resolve(null);
+		} catch {
+			resolve(null);
+		}
+	});
+}
+
+export async function loadAllStagedAssets(): Promise<Record<string, StagedAsset>> {
+	const db = await openStagedDb();
+	if (!db) return {};
+	return new Promise((resolve) => {
+		try {
+			const tx = db.transaction(STAGED_STORE_NAME, "readonly");
+			const store = tx.objectStore(STAGED_STORE_NAME);
+			const req = store.getAll();
+			req.onsuccess = () => {
+				const out: Record<string, StagedAsset> = {};
+				for (const item of (req.result as StagedAsset[]) ?? []) {
+					if (item && item.path) out[item.path] = item;
+				}
+				resolve(out);
+			};
+			req.onerror = () => resolve({});
+		} catch {
+			resolve({});
+		}
+	});
+}
+
+export async function saveStagedAsset(asset: StagedAsset): Promise<void> {
+	const db = await openStagedDb();
+	if (!db) return;
+	return new Promise((resolve) => {
+		try {
+			const tx = db.transaction(STAGED_STORE_NAME, "readwrite");
+			tx.objectStore(STAGED_STORE_NAME).put(asset);
+			tx.oncomplete = () => resolve();
+			tx.onerror = () => resolve();
+		} catch {
+			resolve();
+		}
+	});
+}
+
+export async function removeStagedAsset(path: string): Promise<void> {
+	const db = await openStagedDb();
+	if (!db) return;
+	return new Promise((resolve) => {
+		try {
+			const tx = db.transaction(STAGED_STORE_NAME, "readwrite");
+			tx.objectStore(STAGED_STORE_NAME).delete(path);
+			tx.oncomplete = () => resolve();
+			tx.onerror = () => resolve();
+		} catch {
+			resolve();
+		}
+	});
+}
+
+export async function clearAllStagedAssets(): Promise<void> {
+	const db = await openStagedDb();
+	if (!db) return;
+	return new Promise((resolve) => {
+		try {
+			const tx = db.transaction(STAGED_STORE_NAME, "readwrite");
+			tx.objectStore(STAGED_STORE_NAME).clear();
+			tx.oncomplete = () => resolve();
+			tx.onerror = () => resolve();
+		} catch {
+			resolve();
+		}
+	});
+}
+
+export function base64ToBlob(base64: string, mimeType = "application/octet-stream"): Blob {
+	const binary = atob(base64);
+	const bytes = new Uint8Array(binary.length);
+	for (let i = 0; i < binary.length; i++) {
+		bytes[i] = binary.charCodeAt(i);
+	}
+	return new Blob([bytes], { type: mimeType });
 }
 
 /**

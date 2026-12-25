@@ -4,6 +4,7 @@ import type {
 	GitHubConfig,
 	RepoAssetItem,
 	RepoFileItem,
+	StagedAsset,
 	StaticAssetScope,
 } from "./types";
 
@@ -682,6 +683,199 @@ export interface UploadStaticAssetOptions {
 	scope?: StaticAssetScope;
 	folder?: string;
 	convertWebp?: boolean;
+}
+
+export interface BatchFileChange {
+	path: string;
+	action: "upsert" | "delete";
+	encoding?: "utf-8" | "base64";
+	content?: string;
+}
+
+/**
+ * Prepare a static asset purely in the browser (optional WebP compression + SHA-256 hash path)
+ * without making any GitHub API call, so it can be staged and committed atomically with a post.
+ */
+export async function prepareStaticAsset(
+	file: File,
+	options: UploadStaticAssetOptions = {},
+): Promise<{ staged: StagedAsset; blob: Blob }> {
+	const scope: StaticAssetScope = options.scope ?? "assets";
+	const folder = (options.folder ?? "")
+		.trim()
+		.replace(/^\/+|\/+$/g, "")
+		.split("/")
+		.filter((seg) => seg && seg !== "." && seg !== "..")
+		.join("/");
+
+	const shouldConvertWebp = options.convertWebp !== false;
+	const { blob: finalBlob, converted } = shouldConvertWebp
+		? await tryConvertToWebp(file, 0.85)
+		: { blob: file, converted: false };
+
+	const buffer = await finalBlob.arrayBuffer();
+	const shortHash = await computeShortHash(buffer);
+	const ext = inferExtension(file.name || "", file.type || "", converted);
+	const safeName = sanitizeAssetFilename(file.name || "", shortHash, ext);
+
+	let relPath: string;
+	if (scope === "assets" && !folder) {
+		const now = new Date(Date.now() + 8 * 3600 * 1000);
+		const yyyy = String(now.getUTCFullYear());
+		const mm = String(now.getUTCMonth() + 1).padStart(2, "0");
+		relPath = `uploads/${yyyy}/${mm}/${shortHash}.${ext}`;
+	} else if (scope === "assets") {
+		relPath = `${folder}/${safeName}`;
+	} else {
+		relPath = folder ? `${folder}/${safeName}` : safeName;
+	}
+
+	const targetPath = `${scope}/${relPath}`;
+	const finalName = relPath.split("/").pop() || safeName;
+	const mimeType = converted ? "image/webp" : file.type || "application/octet-stream";
+
+	return {
+		blob: finalBlob,
+		staged: {
+			path: targetPath,
+			relPath,
+			name: finalName,
+			scope,
+			size: buffer.byteLength,
+			isImage: isImageFilename(finalName),
+			publicUrl: buildAssetPublicUrl(scope, relPath),
+			mimeType,
+			contentBase64: arrayBufferToBase64(buffer),
+			action: "upsert",
+			updatedAt: Date.now(),
+		},
+	};
+}
+
+/**
+ * Commit multiple file creations, updates, and deletions in ONE single atomic Git commit
+ * via the GitHub Git Data API (ref -> commit -> blobs -> tree -> commit -> update ref).
+ */
+export async function commitBatchChanges(
+	config: GitHubConfig,
+	params: {
+		message: string;
+		changes: BatchFileChange[];
+	},
+): Promise<{ commitSha: string; commitUrl?: string; blobShas: Record<string, string> }> {
+	if (!config.token.trim()) {
+		throw new GitHubApiError(401, "请先登录 GitHub 或配置 Token。");
+	}
+	if (params.changes.length === 0) {
+		throw new GitHubApiError(400, "没有需要提交的变更。");
+	}
+
+	const repoBase = `/repos/${encodeURIComponent(config.owner)}/${encodeURIComponent(config.repo)}`;
+	const branchRef = `heads/${encodeRepoPath(config.branch)}`;
+
+	// 1. Resolve current branch HEAD commit SHA
+	const refData = await githubFetch<{ object: { sha: string } }>(
+		config,
+		`${repoBase}/git/ref/${branchRef}`,
+	);
+	const headCommitSha = refData.object.sha;
+
+	// 2. Get base tree SHA from HEAD commit
+	const commitData = await githubFetch<{ tree: { sha: string } }>(
+		config,
+		`${repoBase}/git/commits/${encodeURIComponent(headCommitSha)}`,
+	);
+	const baseTreeSha = commitData.tree.sha;
+
+	// 3. Create Git blobs for all upsert changes (bounded concurrency)
+	const blobShas: Record<string, string> = {};
+	const upserts = params.changes.filter((c) => c.action === "upsert");
+	let cursor = 0;
+	const concurrency = Math.min(4, Math.max(1, upserts.length));
+
+	async function blobWorker() {
+		while (true) {
+			const idx = cursor++;
+			if (idx >= upserts.length) break;
+			const item = upserts[idx];
+			const encoding = item.encoding ?? "utf-8";
+			const blob = await githubFetch<{ sha: string }>(config, `${repoBase}/git/blobs`, {
+				method: "POST",
+				body: JSON.stringify({
+					content: item.content ?? "",
+					encoding,
+				}),
+			});
+			blobShas[item.path] = blob.sha;
+		}
+	}
+
+	await Promise.all(Array.from({ length: concurrency }, () => blobWorker()));
+
+	// 4. Create new Git tree
+	const treeEntries = params.changes.map((c) =>
+		c.action === "delete"
+			? {
+					path: c.path,
+					mode: "100644" as const,
+					type: "blob" as const,
+					sha: null,
+				}
+			: {
+					path: c.path,
+					mode: "100644" as const,
+					type: "blob" as const,
+					sha: blobShas[c.path],
+				},
+	);
+
+	const newTree = await githubFetch<{ sha: string }>(config, `${repoBase}/git/trees`, {
+		method: "POST",
+		body: JSON.stringify({
+			base_tree: baseTreeSha,
+			tree: treeEntries,
+		}),
+	});
+
+	// 5. Create single commit pointing to new tree
+	const newCommit = await githubFetch<{ sha: string; html_url?: string }>(
+		config,
+		`${repoBase}/git/commits`,
+		{
+			method: "POST",
+			body: JSON.stringify({
+				message: params.message.trim() || "upd",
+				tree: newTree.sha,
+				parents: [headCommitSha],
+			}),
+		},
+	);
+
+	// 6. Fast-forward branch ref to new commit
+	try {
+		await githubFetch(config, `${repoBase}/git/refs/${branchRef}`, {
+			method: "PATCH",
+			body: JSON.stringify({
+				sha: newCommit.sha,
+				force: false,
+			}),
+		});
+	} catch (err) {
+		if (err instanceof GitHubApiError && err.status === 422) {
+			throw new GitHubApiError(
+				409,
+				"远端分支已有新提交（非快进），请刷新后重试提交。",
+				err.rawMessage,
+			);
+		}
+		throw err;
+	}
+
+	return {
+		commitSha: newCommit.sha,
+		commitUrl: newCommit.html_url,
+		blobShas,
+	};
 }
 
 export async function uploadStaticAsset(

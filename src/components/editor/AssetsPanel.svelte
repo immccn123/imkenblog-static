@@ -1,9 +1,10 @@
 <script lang="ts">
 	import { onDestroy } from "svelte";
-	import type { RepoAssetItem, StaticAssetScope } from "./types";
+	import type { RepoAssetItem, StagedAsset, StaticAssetScope } from "./types";
 
 	interface Props {
 		assets: RepoAssetItem[];
+		stagedAssets: Record<string, StagedAsset>;
 		loading: boolean;
 		uploading: boolean;
 		error: string | null;
@@ -16,11 +17,14 @@
 		onsetheader: (asset: RepoAssetItem) => void;
 		oncopy: (asset: RepoAssetItem) => void;
 		ondelete: (asset: RepoAssetItem) => void;
+		onunstage: (path: string) => void;
+		oncommitstaged: () => void;
 		onopensettings: () => void;
 	}
 
 	let {
 		assets,
+		stagedAssets,
 		loading,
 		uploading,
 		error,
@@ -33,6 +37,8 @@
 		onsetheader,
 		oncopy,
 		ondelete,
+		onunstage,
+		oncommitstaged,
 		onopensettings,
 	}: Props = $props();
 
@@ -47,6 +53,7 @@
 
 	$effect(() => {
 		void assets;
+		void stagedAssets;
 		brokenThumbs = {};
 	});
 
@@ -56,9 +63,41 @@
 		scopeFilter === "public" ? "public" : "assets",
 	);
 
+	const stagedList = $derived(Object.values(stagedAssets));
+
+	const mergedAssets = $derived.by(() => {
+		const byPath = new Map<string, RepoAssetItem>();
+		for (const item of assets) {
+			byPath.set(item.path, item);
+		}
+		for (const staged of stagedList) {
+			if (staged.action === "upsert") {
+				byPath.set(staged.path, {
+					path: staged.path,
+					relPath: staged.relPath,
+					name: staged.name,
+					scope: staged.scope,
+					sha: byPath.get(staged.path)?.sha ?? "",
+					size: staged.size,
+					isImage: staged.isImage,
+					publicUrl: staged.publicUrl,
+				});
+			}
+		}
+
+		// Staged items appear first so newly added / pending-delete files are immediately visible
+		return Array.from(byPath.values()).sort((a, b) => {
+			const aStaged = Boolean(stagedAssets[a.path]);
+			const bStaged = Boolean(stagedAssets[b.path]);
+			if (aStaged !== bStaged) return aStaged ? -1 : 1;
+			if (a.scope !== b.scope) return a.scope === "assets" ? -1 : 1;
+			return b.relPath.localeCompare(a.relPath, "zh-CN", { numeric: true });
+		});
+	});
+
 	const filteredAssets = $derived.by(() => {
 		const q = searchQuery.trim().toLowerCase();
-		return assets.filter((item) => {
+		return mergedAssets.filter((item) => {
 			if (scopeFilter !== "all" && item.scope !== scopeFilter) return false;
 			if (!q) return true;
 			return (
@@ -177,10 +216,10 @@
 				disabled={uploading}
 				class="rounded px-1.5 py-0.5 text-[11px] font-medium transition-opacity hover:opacity-80 disabled:opacity-40"
 				style="color: var(--vsc-accent);"
-				title={`上传文件到 ${uploadTargetScope}/`}
+				title={`添加文件到 ${uploadTargetScope}/（暂存本地，提交推送时与文章合并提交）`}
 				onclick={() => uploadInputEl?.click()}
 			>
-				{uploading ? "上传中..." : "↑ 上传"}
+				{uploading ? "处理中..." : "+ 添加"}
 			</button>
 			<button
 				type="button"
@@ -252,14 +291,14 @@
 				style="background: var(--vsc-surface); border-color: var(--vsc-border); color: var(--vsc-text-strong);"
 				onclick={() => uploadInputEl?.click()}
 			>
-				<span>↑</span>
-				<span>上传至 <code class="font-mono">{uploadTargetScope}/</code></span>
+				<span>+</span>
+				<span>添加到 <code class="font-mono">{uploadTargetScope}/</code></span>
 			</button>
 
 			<label
 				class="flex cursor-pointer items-center gap-1.5 select-none"
 				style="color: var(--vsc-muted);"
-				title="上传 PNG / JPG / BMP 时在浏览器端压缩为 WebP"
+				title="添加 PNG / JPG / BMP 时在浏览器端压缩为 WebP"
 			>
 				<input type="checkbox" bind:checked={convertWebp} class="accent-[#cc9aa2]" />
 				<span>转 WebP</span>
@@ -267,15 +306,35 @@
 		</div>
 	</div>
 
+	<!-- Pending Staged Assets Banner -->
+	{#if stagedList.length > 0}
+		<div
+			class="mx-2 mt-2 flex items-center justify-between gap-2 rounded border px-2.5 py-2 text-[11px]"
+			style="background: var(--vsc-accent-soft); border-color: var(--vsc-accent-border);"
+		>
+			<span style="color: var(--vsc-text-strong);">
+				{stagedList.length} 个资源变更待合并提交
+			</span>
+			<button
+				type="button"
+				class="shrink-0 rounded px-2 py-0.5 text-[11px] font-medium text-white"
+				style="background: var(--vsc-accent-strong);"
+				onclick={oncommitstaged}
+			>
+				提交
+			</button>
+		</div>
+	{/if}
+
 	<!-- Read-Only Banner -->
 	{#if !canWrite}
 		<div
 			class="mx-2 mt-2 rounded border p-2 text-[11px] leading-relaxed"
-			style="background: var(--vsc-accent-soft); border-color: var(--vsc-accent-border);"
+			style="background: var(--vsc-surface); border-color: var(--vsc-border);"
 		>
-			<div style="color: var(--vsc-text-strong);">当前为只读模式</div>
+			<div style="color: var(--vsc-text-strong);">尚未登录 GitHub</div>
 			<div class="mt-0.5" style="color: var(--vsc-muted);">
-				登录后即可上传或删除静态文件。
+				可先本地暂存图片并预览，推送时需登录。
 			</div>
 			<div class="mt-1.5 flex flex-wrap gap-1.5">
 				<a
@@ -299,11 +358,11 @@
 
 	<!-- Asset List -->
 	<div class="vsc-scroll flex-1 overflow-y-auto p-2">
-		{#if loading && assets.length === 0}
+		{#if loading && mergedAssets.length === 0}
 			<div class="px-3 py-8 text-center text-xs" style="color: var(--vsc-muted);">
 				正在加载静态资产...
 			</div>
-		{:else if error && assets.length === 0}
+		{:else if error && mergedAssets.length === 0}
 			<div class="space-y-2 px-2 py-4 text-xs">
 				<p style="color: var(--vsc-danger);">{error}</p>
 				<button
@@ -318,16 +377,23 @@
 		{:else if filteredAssets.length === 0}
 			<div class="px-3 py-8 text-center text-xs leading-relaxed" style="color: var(--vsc-muted);">
 				<div>{searchQuery ? "没有匹配的文件" : "暂无静态文件"}</div>
-				<div class="mt-1 text-[11px] opacity-80">可拖入文件到此面板上传</div>
+				<div class="mt-1 text-[11px] opacity-80">拖入文件即可暂存，提交文章时一并推送</div>
 			</div>
 		{:else}
 			<div class="space-y-1.5">
 				{#each filteredAssets as asset (asset.path)}
+					{@const staged = stagedAssets[asset.path]}
+					{@const isPendingDelete = staged?.action === "delete"}
+					{@const isPendingUpsert = staged?.action === "upsert"}
 					{@const thumbSrc = getPreviewSrc(asset)}
 					{@const showThumb = asset.isImage && !brokenThumbs[thumbSrc]}
 					<div
-						class="group rounded-md border p-2 transition-colors"
-						style="background: var(--vsc-surface); border-color: var(--vsc-border-subtle);"
+						class="group rounded-md border p-2 transition-colors {isPendingDelete ? 'opacity-60' : ''}"
+						style={isPendingUpsert
+							? "background: var(--vsc-surface); border-color: var(--vsc-accent-border);"
+							: isPendingDelete
+								? "background: var(--vsc-surface); border-color: var(--vsc-danger);"
+								: "background: var(--vsc-surface); border-color: var(--vsc-border-subtle);"}
 					>
 						<div class="flex items-start gap-2.5">
 							<!-- Thumbnail or File Badge -->
@@ -359,13 +425,27 @@
 							<div class="min-w-0 flex-1">
 								<div class="flex items-center gap-1.5">
 									<span
-										class="truncate font-mono text-[11.5px] font-medium"
+										class="truncate font-mono text-[11.5px] font-medium {isPendingDelete ? 'line-through' : ''}"
 										style="color: var(--vsc-text-strong);"
 										title={asset.relPath}
 									>
 										{asset.relPath}
 									</span>
-									{#if scopeFilter === "all"}
+									{#if isPendingUpsert}
+										<span
+											class="shrink-0 rounded px-1 py-0.5 text-[9px] font-semibold leading-none"
+											style="background: rgba(78, 201, 176, 0.2); color: var(--vsc-success);"
+										>
+											待提交
+										</span>
+									{:else if isPendingDelete}
+										<span
+											class="shrink-0 rounded px-1 py-0.5 text-[9px] font-semibold leading-none"
+											style="background: rgba(244, 63, 94, 0.2); color: var(--vsc-danger);"
+										>
+											待删除
+										</span>
+									{:else if scopeFilter === "all"}
 										<span
 											class="shrink-0 rounded px-1 py-0.5 text-[9px] font-semibold uppercase leading-none"
 											style={asset.scope === "assets"
@@ -386,49 +466,63 @@
 
 								<!-- Quick Actions -->
 								<div class="mt-1.5 flex flex-wrap items-center gap-1">
-									{#if hasActivePost}
-										<button
-											type="button"
-											class="rounded border px-1.5 py-0.5 text-[10.5px] transition-opacity hover:opacity-85"
-											style="background: var(--vsc-accent-soft); border-color: var(--vsc-accent-border); color: var(--vsc-accent);"
-											title="插入到光标位置"
-											onclick={() => oninsert(asset)}
-										>
-											插入
-										</button>
-									{/if}
+									{#if !isPendingDelete}
+										{#if hasActivePost}
+											<button
+												type="button"
+												class="rounded border px-1.5 py-0.5 text-[10.5px] transition-opacity hover:opacity-85"
+												style="background: var(--vsc-accent-soft); border-color: var(--vsc-accent-border); color: var(--vsc-accent);"
+												title="插入到光标位置"
+												onclick={() => oninsert(asset)}
+											>
+												插入
+											</button>
+										{/if}
 
-									{#if hasActivePost && asset.isImage}
+										{#if hasActivePost && asset.isImage}
+											<button
+												type="button"
+												class="rounded border px-1.5 py-0.5 text-[10.5px] transition-opacity hover:opacity-85"
+												style="background: var(--vsc-bg); border-color: var(--vsc-border); color: var(--vsc-text);"
+												title="设为当前文章头图"
+												onclick={() => onsetheader(asset)}
+											>
+												设为头图
+											</button>
+										{/if}
+
 										<button
 											type="button"
 											class="rounded border px-1.5 py-0.5 text-[10.5px] transition-opacity hover:opacity-85"
 											style="background: var(--vsc-bg); border-color: var(--vsc-border); color: var(--vsc-text);"
-											title="设为当前文章头图"
-											onclick={() => onsetheader(asset)}
+											title={asset.publicUrl}
+											onclick={() => handleCopyClick(asset)}
 										>
-											设为头图
+											{copiedPath === asset.path ? "已复制" : "复制链接"}
 										</button>
 									{/if}
 
-									<button
-										type="button"
-										class="rounded border px-1.5 py-0.5 text-[10.5px] transition-opacity hover:opacity-85"
-										style="background: var(--vsc-bg); border-color: var(--vsc-border); color: var(--vsc-text);"
-										title={asset.publicUrl}
-										onclick={() => handleCopyClick(asset)}
-									>
-										{copiedPath === asset.path ? "已复制" : "复制链接"}
-									</button>
-
-									<button
-										type="button"
-										class="ml-auto rounded px-1.5 py-0.5 text-[10.5px] opacity-75 transition-opacity hover:opacity-100"
-										style="color: var(--vsc-danger);"
-										title={`删除 ${asset.path}`}
-										onclick={() => ondelete(asset)}
-									>
-										删除
-									</button>
+									{#if isPendingUpsert || isPendingDelete}
+										<button
+											type="button"
+											class="ml-auto rounded px-1.5 py-0.5 text-[10.5px] opacity-85 transition-opacity hover:opacity-100"
+											style="color: var(--vsc-warning);"
+											title={isPendingDelete ? "撤销删除" : "取消暂存"}
+											onclick={() => onunstage(asset.path)}
+										>
+											{isPendingDelete ? "撤销" : "取消"}
+										</button>
+									{:else}
+										<button
+											type="button"
+											class="ml-auto rounded px-1.5 py-0.5 text-[10.5px] opacity-75 transition-opacity hover:opacity-100"
+											style="color: var(--vsc-danger);"
+											title={`标记删除 ${asset.path}（将在下次提交时执行）`}
+											onclick={() => ondelete(asset)}
+										>
+											删除
+										</button>
+									{/if}
 								</div>
 							</div>
 						</div>
@@ -444,7 +538,7 @@
 			class="pointer-events-none absolute inset-2 z-20 flex flex-col items-center justify-center rounded-lg border-2 border-dashed backdrop-blur-[2px]"
 			style="border-color: var(--vsc-accent); background: var(--vsc-accent-soft); color: var(--vsc-text-strong);"
 		>
-			<div class="text-xs font-semibold">松开上传至 {uploadTargetScope}/</div>
+			<div class="text-xs font-semibold">松开暂存至 {uploadTargetScope}/</div>
 		</div>
 	{/if}
 </div>

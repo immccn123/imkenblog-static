@@ -4,35 +4,41 @@
 	import CommitModal from "./CommitModal.svelte";
 	import "./editor.css";
 	import {
+		commitBatchChanges,
 		deleteRepoFile,
 		extractPostId,
 		getFileContent,
 		GitHubApiError,
 		listBlogFiles,
 		listStaticAssets,
-		putFileContent,
+		prepareStaticAsset,
 		sortRepoAssets,
 		sortRepoFiles,
-		uploadStaticAsset,
 		verifyAuth,
+		type BatchFileChange,
 	} from "./githubApi";
 	import MonacoHost from "./MonacoHost.svelte";
 	import PreviewPane from "./PreviewPane.svelte";
 	import SettingsModal from "./SettingsModal.svelte";
 	import {
+		base64ToBlob,
 		clearAllDrafts,
+		clearAllStagedAssets,
 		computeNextPostId,
 		countContentStats,
 		createNewPostTemplate,
 		DEFAULT_EDITOR_PREFS,
 		DEFAULT_GITHUB_CONFIG,
 		loadAllDrafts,
+		loadAllStagedAssets,
 		loadEditorPrefs,
 		loadGitHubConfig,
 		removeDraft,
+		removeStagedAsset,
 		saveDraft,
 		saveEditorPrefs,
 		saveGitHubConfig,
+		saveStagedAsset,
 	} from "./storage";
 	import type {
 		AuthStatus,
@@ -43,6 +49,7 @@
 		OpenTab,
 		RepoAssetItem,
 		RepoFileItem,
+		StagedAsset,
 		StaticAssetScope,
 		ToastItem,
 		ViewMode,
@@ -59,12 +66,11 @@
 	let sidebarMode = $state<"files" | "drafts" | "assets">("files");
 
 	let repoAssets = $state<RepoAssetItem[]>([]);
+	let stagedAssets = $state<Record<string, StagedAsset>>({});
 	let loadingAssets = $state(false);
 	let assetsLoaded = $state(false);
 	let assetsError = $state<string | null>(null);
 	let uploadingAssets = $state(false);
-	let deleteAssetTarget = $state<RepoAssetItem | null>(null);
-	let deletingAsset = $state(false);
 
 	let tabs = $state<OpenTab[]>([]);
 	let activePath = $state<string | null>(null);
@@ -113,6 +119,11 @@
 	);
 
 	const activeTabDirty = $derived(activeTab ? isTabDirty(activeTab) : false);
+	const stagedAssetList = $derived(
+		Object.values(stagedAssets).sort((a, b) => b.updatedAt - a.updatedAt),
+	);
+	const stagedAssetCount = $derived(stagedAssetList.length);
+	const canCommit = $derived(activeTabDirty || stagedAssetCount > 0);
 	const activeStats = $derived(
 		activeTab ? countContentStats(activeTab.content) : { words: 0, chars: 0, readMinutes: 0 },
 	);
@@ -245,10 +256,10 @@
 		}
 	}
 
-	function cacheLocalAssetBlob(publicUrl: string, file: File) {
+	function cacheLocalAssetBlob(publicUrl: string, blob: Blob) {
 		const prev = localAssetMap.get(publicUrl);
 		if (prev) URL.revokeObjectURL(prev);
-		const blobUrl = URL.createObjectURL(file);
+		const blobUrl = URL.createObjectURL(blob);
 		localAssetMap.set(publicUrl, blobUrl);
 		localAssetVersion++;
 	}
@@ -259,6 +270,44 @@
 			exists
 				? repoAssets.map((a) => (a.path === item.path ? item : a))
 				: [item, ...repoAssets],
+		);
+	}
+
+	async function stageAsset(staged: StagedAsset, blob?: Blob) {
+		if (blob && (staged.isImage || staged.mimeType.startsWith("image/"))) {
+			cacheLocalAssetBlob(staged.publicUrl, blob);
+		}
+		stagedAssets = { ...stagedAssets, [staged.path]: staged };
+		await saveStagedAsset(staged);
+	}
+
+	async function unstageAsset(path: string) {
+		const existing = stagedAssets[path];
+		if (!existing) return;
+		const next = { ...stagedAssets };
+		delete next[path];
+		stagedAssets = next;
+		await removeStagedAsset(path);
+
+		// If this was a newly staged local file not present on remote, release its blob URL
+		if (existing.action === "upsert" && !repoAssets.some((a) => a.path === path)) {
+			const cachedBlob = localAssetMap.get(existing.publicUrl);
+			if (cachedBlob) {
+				URL.revokeObjectURL(cachedBlob);
+				localAssetMap.delete(existing.publicUrl);
+				localAssetVersion++;
+			}
+		}
+
+		if (commitModalOpen && !activeTabDirty && Object.keys(next).length === 0) {
+			commitModalOpen = false;
+		}
+		pushToast(
+			"info",
+			existing.action === "delete"
+				? `已撤销删除 ${existing.relPath}`
+				: `已取消暂存 ${existing.relPath}`,
+			2400,
 		);
 	}
 
@@ -485,65 +534,128 @@
 	}
 
 	function requestCommitActiveTab() {
-		if (!activeTab) return;
+		if (!canCommit) {
+			pushToast("info", "当前没有未提交的文章或静态资源变更。");
+			return;
+		}
 		if (!effectiveConfig.token.trim()) {
 			pushToast("warning", "请先登录 GitHub 或配置 Token。");
 			settingsOpen = true;
-			return;
-		}
-		if (!isTabDirty(activeTab)) {
-			pushToast("info", "当前文件没有未提交的更改。");
 			return;
 		}
 		commitModalOpen = true;
 	}
 
 	async function executeCommit(message: string) {
-		if (!activeTab) return;
-		const target = activeTab;
+		const postTarget = activeTab && isTabDirty(activeTab) ? activeTab : null;
+		const assetsSnapshot = [...stagedAssetList];
+		const changes: BatchFileChange[] = [];
+
+		if (postTarget) {
+			changes.push({
+				path: postTarget.path,
+				action: "upsert",
+				encoding: "utf-8",
+				content: postTarget.content,
+			});
+		}
+
+		for (const asset of assetsSnapshot) {
+			if (asset.action === "delete") {
+				changes.push({
+					path: asset.path,
+					action: "delete",
+				});
+			} else {
+				changes.push({
+					path: asset.path,
+					action: "upsert",
+					encoding: "base64",
+					content: asset.contentBase64 ?? "",
+				});
+			}
+		}
+
+		if (changes.length === 0) {
+			commitModalOpen = false;
+			return;
+		}
+
 		committing = true;
 		syncState = "syncing";
 
 		try {
-			const res = await putFileContent(effectiveConfig, {
-				path: target.path,
-				content: target.content,
+			const res = await commitBatchChanges(effectiveConfig, {
 				message,
-				sha: target.isNew ? null : target.sha,
+				changes,
 			});
 
-			tabs = tabs.map((t) =>
-				t.path === target.path
-					? {
-							...t,
-							sha: res.sha,
-							remoteContent: target.content,
-							isNew: false,
+			if (postTarget) {
+				const postSha = res.blobShas[postTarget.path] ?? postTarget.sha ?? "";
+				tabs = tabs.map((t) =>
+					t.path === postTarget.path
+						? {
+								...t,
+								sha: postSha,
+								remoteContent: postTarget.content,
+								isNew: false,
+							}
+						: t,
+				);
+
+				drafts = removeDraft(postTarget.path);
+
+				const updatedItem: RepoFileItem = {
+					name: postTarget.name,
+					path: postTarget.path,
+					sha: postSha,
+					size: new TextEncoder().encode(postTarget.content).length,
+					postId: extractPostId(postTarget.name),
+				};
+				const existsInRemote = remoteFiles.some((f) => f.path === postTarget.path);
+				remoteFiles = sortRepoFiles(
+					existsInRemote
+						? remoteFiles.map((f) => (f.path === postTarget.path ? updatedItem : f))
+						: [...remoteFiles, updatedItem],
+				);
+			}
+
+			if (assetsSnapshot.length > 0) {
+				const nextStaged = { ...stagedAssets };
+				for (const asset of assetsSnapshot) {
+					delete nextStaged[asset.path];
+					await removeStagedAsset(asset.path);
+					if (asset.action === "delete") {
+						repoAssets = repoAssets.filter((a) => a.path !== asset.path);
+						const cachedBlob = localAssetMap.get(asset.publicUrl);
+						if (cachedBlob) {
+							URL.revokeObjectURL(cachedBlob);
+							localAssetMap.delete(asset.publicUrl);
+							localAssetVersion++;
 						}
-					: t,
-			);
-
-			drafts = removeDraft(target.path);
-
-			const updatedItem: RepoFileItem = {
-				name: target.name,
-				path: target.path,
-				sha: res.sha,
-				size: new TextEncoder().encode(target.content).length,
-				postId: extractPostId(target.name),
-			};
-			const existsInRemote = remoteFiles.some((f) => f.path === target.path);
-			remoteFiles = sortRepoFiles(
-				existsInRemote
-					? remoteFiles.map((f) => (f.path === target.path ? updatedItem : f))
-					: [...remoteFiles, updatedItem],
-			);
+					} else {
+						upsertRepoAsset({
+							path: asset.path,
+							relPath: asset.relPath,
+							name: asset.name,
+							scope: asset.scope,
+							sha: res.blobShas[asset.path] ?? "",
+							size: asset.size,
+							isImage: asset.isImage,
+							publicUrl: asset.publicUrl,
+						});
+					}
+				}
+				stagedAssets = nextStaged;
+			}
 
 			commitModalOpen = false;
 			syncState = "idle";
 			pushToast(
 				"success",
-				`已推送 ${target.name} → ${config.branch} (${res.commitSha.slice(0, 7)})`,
+				changes.length > 1
+					? `已合并推送 ${changes.length} 个文件 → ${config.branch} (${res.commitSha.slice(0, 7)})`
+					: `已推送 → ${config.branch} (${res.commitSha.slice(0, 7)})`,
 				5000,
 			);
 		} catch (err) {
@@ -619,12 +731,7 @@
 	async function handleUploadFiles(files: File[]) {
 		if (!files.length) return;
 		if (!activeTab) {
-			pushToast("warning", "请先打开或新建一篇文章再上传附件。");
-			return;
-		}
-		if (!effectiveConfig.token.trim()) {
-			pushToast("warning", "上传附件请先登录 GitHub 或配置 Token。");
-			settingsOpen = true;
+			pushToast("warning", "请先打开或新建一篇文章再添加图片。");
 			return;
 		}
 
@@ -633,32 +740,26 @@
 
 		for (const file of files) {
 			try {
-				pushToast("info", `正在上传 ${file.name || "剪贴板图片"}...`, 2500);
-				const uploaded = await uploadStaticAsset(effectiveConfig, file, {
+				const { staged, blob } = await prepareStaticAsset(file, {
 					scope: "assets",
 					convertWebp: true,
 				});
+				await stageAsset(staged, blob);
 
-				// Keep local object URL so Live Preview renders the image immediately before R2 sync
-				if (uploaded.isImage || file.type.startsWith("image/")) {
-					cacheLocalAssetBlob(uploaded.publicUrl, file);
-				}
-				upsertRepoAsset(uploaded);
-
-				const alt = (file.name || uploaded.name)
+				const alt = (file.name || staged.name)
 					.replace(/\.[^.]+$/, "")
 					.replace(/[[\]]/g, "");
 				snippets.push(
-					uploaded.isImage
-						? `![${alt}](${uploaded.publicUrl})`
-						: `[${file.name || uploaded.name}](${uploaded.publicUrl})`,
+					staged.isImage
+						? `![${alt}](${staged.publicUrl})`
+						: `[${file.name || staged.name}](${staged.publicUrl})`,
 				);
 
-				pushToast("success", `已上传至 ${uploaded.path}`, 4000);
+				pushToast("success", `已暂存 ${staged.relPath}，提交文章时将合并推送`, 3800);
 			} catch (err) {
 				syncState = "error";
-				const msg = err instanceof Error ? err.message : "上传失败";
-				pushToast("error", `上传 ${file.name || "文件"} 失败：${msg}`, 6000);
+				const msg = err instanceof Error ? err.message : "处理失败";
+				pushToast("error", `处理 ${file.name || "文件"} 失败：${msg}`, 6000);
 			}
 		}
 
@@ -675,32 +776,22 @@
 		options: { scope: StaticAssetScope; convertWebp: boolean },
 	) {
 		if (!files.length) return;
-		if (!effectiveConfig.token.trim()) {
-			pushToast("warning", "上传静态文件请先登录 GitHub 或配置 Token。");
-			settingsOpen = true;
-			return;
-		}
 
 		uploadingAssets = true;
 		syncState = "uploading";
 		try {
 			for (const file of files) {
 				try {
-					pushToast("info", `正在上传 ${file.name}...`, 2200);
-					const uploaded = await uploadStaticAsset(effectiveConfig, file, {
+					const { staged, blob } = await prepareStaticAsset(file, {
 						scope: options.scope,
 						convertWebp: options.convertWebp,
 					});
-					if (uploaded.isImage || file.type.startsWith("image/")) {
-						cacheLocalAssetBlob(uploaded.publicUrl, file);
-					}
-					upsertRepoAsset(uploaded);
-					assetsLoaded = true;
-					pushToast("success", `已上传 ${uploaded.relPath}`, 3500);
+					await stageAsset(staged, blob);
+					pushToast("success", `已暂存 ${staged.relPath}，将在下次提交时合并推送`, 3500);
 				} catch (err) {
 					syncState = "error";
-					const msg = err instanceof Error ? err.message : "上传失败";
-					pushToast("error", `上传 ${file.name} 失败：${msg}`, 6000);
+					const msg = err instanceof Error ? err.message : "处理失败";
+					pushToast("error", `处理 ${file.name} 失败：${msg}`, 6000);
 				}
 			}
 		} finally {
@@ -778,46 +869,26 @@
 		}
 	}
 
-	function promptDeleteAsset(asset: RepoAssetItem) {
-		deleteAssetTarget = asset;
-	}
-
-	async function confirmDeleteAsset() {
-		if (!deleteAssetTarget) return;
-		const target = deleteAssetTarget;
-
-		if (!effectiveConfig.token.trim()) {
-			deleteAssetTarget = null;
-			pushToast("warning", "删除文件请先登录 GitHub 或配置 Token。");
-			settingsOpen = true;
+	async function promptDeleteAsset(asset: RepoAssetItem) {
+		const existingStaged = stagedAssets[asset.path];
+		if (existingStaged?.action === "upsert" && !repoAssets.some((a) => a.path === asset.path)) {
+			await unstageAsset(asset.path);
 			return;
 		}
 
-		deletingAsset = true;
-		syncState = "syncing";
-		try {
-			await deleteRepoFile(effectiveConfig, {
-				path: target.path,
-				sha: target.sha,
-				message: `assets(${target.scope}): delete ${target.relPath}`,
-			});
-			repoAssets = repoAssets.filter((a) => a.path !== target.path);
-			const cachedBlob = localAssetMap.get(target.publicUrl);
-			if (cachedBlob) {
-				URL.revokeObjectURL(cachedBlob);
-				localAssetMap.delete(target.publicUrl);
-				localAssetVersion++;
-			}
-			deleteAssetTarget = null;
-			syncState = "idle";
-			pushToast("success", `已删除 ${target.relPath}`, 3500);
-		} catch (err) {
-			syncState = "error";
-			const msg = err instanceof Error ? err.message : "删除文件失败";
-			pushToast("error", msg, 6000);
-		} finally {
-			deletingAsset = false;
-		}
+		await stageAsset({
+			path: asset.path,
+			relPath: asset.relPath,
+			name: asset.name,
+			scope: asset.scope,
+			size: asset.size,
+			isImage: asset.isImage,
+			publicUrl: asset.publicUrl,
+			mimeType: "",
+			action: "delete",
+			updatedAt: Date.now(),
+		});
+		pushToast("info", `已标记删除 ${asset.relPath}，将在下次提交时执行`, 3500);
 	}
 
 	function handleFileInputChange(e: Event) {
@@ -853,9 +924,16 @@
 		}
 	}
 
-	function handleClearAllDrafts() {
+	async function handleClearAllDrafts() {
 		clearAllDrafts();
 		drafts = {};
+		await clearAllStagedAssets();
+		stagedAssets = {};
+		for (const blobUrl of localAssetMap.values()) {
+			URL.revokeObjectURL(blobUrl);
+		}
+		localAssetMap.clear();
+		localAssetVersion++;
 		// Revert open remote tabs & close unsaved new tabs
 		const kept: OpenTab[] = [];
 		for (const t of tabs) {
@@ -869,7 +947,7 @@
 		if (activePath && !kept.some((t) => t.path === activePath)) {
 			activePath = kept[0]?.path ?? null;
 		}
-		pushToast("info", "已清空全部本地草稿");
+		pushToast("info", "已清空全部本地草稿与暂存资源");
 	}
 
 	// Resizable split divider
@@ -925,6 +1003,26 @@
 		}
 
 		void (async () => {
+			const restored = await loadAllStagedAssets();
+			if (Object.keys(restored).length > 0) {
+				stagedAssets = restored;
+				for (const item of Object.values(restored)) {
+					if (
+						item.action === "upsert" &&
+						item.contentBase64 &&
+						(item.isImage || item.mimeType.startsWith("image/"))
+					) {
+						try {
+							cacheLocalAssetBlob(
+								item.publicUrl,
+								base64ToBlob(item.contentBase64, item.mimeType),
+							);
+						} catch {
+							// Ignore corrupted base64
+						}
+					}
+				}
+			}
 			await hydrateOAuthToken();
 			await refreshAuthStatus();
 			await refreshFiles(true);
@@ -1148,16 +1246,18 @@
 
 			<button
 				type="button"
-				disabled={!activeTab || !activeTabDirty}
+				disabled={!canCommit}
 				class="flex items-center gap-1 rounded px-2.5 py-1 text-[11px] font-semibold text-white transition-opacity disabled:opacity-40"
 				style="background: var(--vsc-accent-strong);"
-				title="提交当前文章到 GitHub (Ctrl+S)"
+				title="合并提交当前文章与暂存资源到 GitHub (Ctrl+S)"
 				onclick={requestCommitActiveTab}
 			>
-				{#if activeTabDirty}
+				{#if canCommit}
 					<span class="h-1.5 w-1.5 rounded-full bg-white"></span>
 				{/if}
-				<span>提交推送</span>
+				<span>
+					{stagedAssetCount > 0 ? `提交推送 (+${stagedAssetCount})` : "提交推送"}
+				</span>
 			</button>
 
 			<button
@@ -1245,6 +1345,14 @@
 						<circle cx="8.5" cy="9.5" r="1.5" />
 						<path d="m21 15-4.5-4.5a1.5 1.5 0 0 0-2.12 0L6 19" />
 					</svg>
+					{#if stagedAssetCount > 0}
+						<span
+							class="absolute right-0.5 top-0.5 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold text-white"
+							style="background: var(--vsc-accent-strong);"
+						>
+							{stagedAssetCount}
+						</span>
+					{/if}
 				</button>
 
 				<button
@@ -1320,6 +1428,7 @@
 				{#if sidebarMode === "assets"}
 					<AssetsPanel
 						assets={repoAssets}
+						{stagedAssets}
 						loading={loadingAssets}
 						uploading={uploadingAssets}
 						error={assetsError}
@@ -1332,6 +1441,8 @@
 						onsetheader={(asset) => setActivePostHeader(asset.publicUrl)}
 						oncopy={handleCopyAssetUrl}
 						ondelete={promptDeleteAsset}
+						onunstage={unstageAsset}
+						oncommitstaged={requestCommitActiveTab}
 						onopensettings={() => (settingsOpen = true)}
 					/>
 				{:else}
@@ -1827,7 +1938,7 @@
 							<div><kbd class="font-mono font-semibold" style="color: var(--vsc-text);">Ctrl + S</kbd> 提交并推送</div>
 							<div><kbd class="font-mono font-semibold" style="color: var(--vsc-text);">Ctrl + B</kbd> 开关侧边栏</div>
 							<div><kbd class="font-mono font-semibold" style="color: var(--vsc-text);">Ctrl + \</kbd> 切换分栏预览</div>
-							<div><kbd class="font-mono font-semibold" style="color: var(--vsc-text);">粘贴 / 拖入图片</kbd> 自动上传</div>
+							<div><kbd class="font-mono font-semibold" style="color: var(--vsc-text);">粘贴 / 拖入图片</kbd> 暂存并随文章合并提交</div>
 						</div>
 					</div>
 				</div>
@@ -1871,6 +1982,11 @@
 					{activeTabDirty ? "● 未提交（已暂存本地）" : "✓ 已同步"}
 				</span>
 			{/if}
+			{#if stagedAssetCount > 0}
+				<span class="hidden md:inline">
+					· {stagedAssetCount} 个资源待合并提交
+				</span>
+			{/if}
 		</div>
 
 		<div class="flex shrink-0 items-center gap-3 font-mono">
@@ -1893,7 +2009,7 @@
 		open={settingsOpen}
 		{config}
 		{prefs}
-		{draftCount}
+		draftCount={draftCount + stagedAssetCount}
 		{oauthLogin}
 		onclose={() => (settingsOpen = false)}
 		onsave={handleSaveSettings}
@@ -1905,11 +2021,14 @@
 	<CommitModal
 		open={commitModalOpen}
 		tab={activeTab}
+		tabDirty={activeTabDirty}
+		stagedAssets={stagedAssetList}
 		branch={config.branch}
 		repoFullName={`${config.owner}/${config.repo}`}
 		{committing}
 		onclose={() => (commitModalOpen = false)}
 		oncommit={executeCommit}
+		onunstageasset={unstageAsset}
 	/>
 
 	<!-- DELETE CONFIRMATION MODAL -->
@@ -1960,61 +2079,6 @@
 						onclick={confirmDeleteFile}
 					>
 						{deleting ? "正在删除..." : "确认删除"}
-					</button>
-				</div>
-			</div>
-		</div>
-	{/if}
-
-	<!-- DELETE ASSET CONFIRMATION MODAL -->
-	{#if deleteAssetTarget}
-		<!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-		<div
-			class="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]"
-			role="dialog"
-			aria-modal="true"
-			tabindex="-1"
-			onkeydown={(e) => {
-				if (e.key === "Escape" && !deletingAsset) deleteAssetTarget = null;
-			}}
-			onclick={(e) => {
-				if (e.target === e.currentTarget && !deletingAsset) deleteAssetTarget = null;
-			}}
-		>
-			<div
-				class="w-full max-w-sm rounded-lg border p-5 shadow-2xl"
-				style="background: var(--vsc-sidebar); border-color: var(--vsc-border); color: var(--vsc-text);"
-			>
-				<h3 class="text-sm font-semibold" style="color: var(--vsc-text-strong);">
-					确认删除静态文件？
-				</h3>
-				<p class="mt-2 text-xs leading-relaxed" style="color: var(--vsc-muted);">
-					将从 <code class="font-mono">{config.branch}</code> 分支删除
-					<code class="font-mono break-all">{deleteAssetTarget.path}</code>
-					{#if deleteAssetTarget.scope === "assets"}
-						，R2 中的对应文件也会同步删除。
-					{:else}
-						。
-					{/if}
-				</p>
-				<div class="mt-4 flex justify-end gap-2">
-					<button
-						type="button"
-						disabled={deletingAsset}
-						class="rounded border px-3 py-1.5 text-xs"
-						style="border-color: var(--vsc-border); color: var(--vsc-text);"
-						onclick={() => (deleteAssetTarget = null)}
-					>
-						取消
-					</button>
-					<button
-						type="button"
-						disabled={deletingAsset}
-						class="rounded px-3.5 py-1.5 text-xs font-semibold text-white disabled:opacity-50"
-						style="background: var(--vsc-danger);"
-						onclick={confirmDeleteAsset}
-					>
-						{deletingAsset ? "正在删除..." : "确认删除"}
 					</button>
 				</div>
 			</div>

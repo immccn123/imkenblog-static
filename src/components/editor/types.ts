@@ -42,6 +42,20 @@ export interface RepoAssetItem {
 	publicUrl: string;
 }
 
+export interface StagedAsset {
+	path: string;
+	relPath: string;
+	name: string;
+	scope: StaticAssetScope;
+	size: number;
+	isImage: boolean;
+	publicUrl: string;
+	mimeType: string;
+	contentBase64?: string;
+	action: "upsert" | "delete";
+	updatedAt: number;
+}
+
 export interface OpenTab {
 	path: string;
 	name: string;
