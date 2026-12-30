@@ -93,6 +93,7 @@
 	let authorName = "";
 	let authorEmail = "";
 	let authorUrl = "";
+	let notifyReply = false;
 	let content = "";
 	let replyTo: PublicComment | null = null;
 	let submitting = false;
@@ -350,6 +351,14 @@
 			submitError = "请输入评论内容";
 			return;
 		}
+		if (
+			!isAdmin &&
+			notifyReply &&
+			(!authorEmail.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(authorEmail.trim()))
+		) {
+			submitError = "开启变动通知请填写有效的邮箱地址";
+			return;
+		}
 		if (import.meta.env.DEV && usingDevMock) {
 			const nextId = comments.reduce((m, c) => Math.max(m, c.id), 100) + 1;
 			comments = [
@@ -366,9 +375,12 @@
 					created_at: Date.now(),
 				},
 			];
-			submitSuccess = "本地 Mock：评论已添加到当前页面。";
+			submitSuccess = notifyReply
+				? "本地 Mock：评论已添加（已勾选变动通知）。"
+				: "本地 Mock：评论已添加到当前页面。";
 			content = "";
 			replyTo = null;
+			notifyReply = false;
 			activeTab = "write";
 			return;
 		}
@@ -398,6 +410,7 @@
 					author_name: authorName,
 					author_email: authorEmail,
 					author_url: authorUrl,
+					notify_reply: !isAdmin && notifyReply,
 					content,
 					turnstile_token: turnstileToken,
 				}),
@@ -417,6 +430,7 @@
 					data.message || "评论已提交，审核后显示。";
 				content = "";
 				replyTo = null;
+				notifyReply = false;
 				activeTab = "write";
 				if (data.status === "approved") {
 					await fetchComments();
@@ -767,6 +781,12 @@
 				</div>
 
 				<div class="gsc-bottom-right">
+					{#if !isAdmin}
+						<label class="gsc-notify-opt">
+							<input type="checkbox" bind:checked={notifyReply} />
+							<span>评论有变动时通知我</span>
+						</label>
+					{/if}
 					<button
 						type="submit"
 						class="gsc-btn-primary"
@@ -1263,6 +1283,32 @@
 		justify-content: space-between;
 		gap: 8px;
 		margin-top: 10px;
+	}
+
+	.gsc-bottom-right {
+		display: inline-flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 12px;
+	}
+
+	.gsc-notify-opt {
+		display: inline-flex;
+		align-items: center;
+		gap: 6px;
+		font-family: var(--font-sans);
+		font-size: 12.5px;
+		color: var(--color-fg-muted);
+		cursor: pointer;
+		user-select: none;
+	}
+
+	.gsc-notify-opt input[type="checkbox"] {
+		width: 14px;
+		height: 14px;
+		margin: 0;
+		accent-color: var(--color-impink);
+		cursor: pointer;
 	}
 
 	.gsc-markdown-hint {

@@ -112,6 +112,26 @@ export async function computeIpHash(salt: string, ip: string): Promise<string> {
 	return (await hmacSha256Hex(salt, ip.trim())).slice(0, 32);
 }
 
+export async function computeEmailHash(salt: string, rawEmail: string): Promise<string> {
+	const normalized = rawEmail.trim().toLowerCase();
+	return hmacSha256Hex(salt, `email-notify-v1:${normalized}`);
+}
+
+export function maskEmail(rawEmail: string): string {
+	const normalized = rawEmail.trim().toLowerCase();
+	const at = normalized.indexOf("@");
+	if (at <= 0) return "***";
+	const local = normalized.slice(0, at);
+	const domain = normalized.slice(at + 1);
+	const maskedLocal =
+		local.length <= 1
+			? `${local[0]}***`
+			: local.length === 2
+				? `${local[0]}***`
+				: `${local[0]}***${local[local.length - 1]}`;
+	return `${maskedLocal}@${domain}`;
+}
+
 async function deriveAesKey(secret: string): Promise<CryptoKey> {
 	const keyMaterial = await crypto.subtle.digest(
 		"SHA-256",
@@ -158,4 +178,78 @@ export async function decryptString(
 	} catch {
 		return null;
 	}
+}
+
+function fromBase64(str: string): Uint8Array<ArrayBuffer> {
+	const binary = atob(str);
+	const bytes = new Uint8Array(new ArrayBuffer(binary.length));
+	for (let i = 0; i < binary.length; i++) {
+		bytes[i] = binary.charCodeAt(i);
+	}
+	return bytes;
+}
+
+function toBase64(bytes: Uint8Array): string {
+	let binary = "";
+	for (let i = 0; i < bytes.length; i++) {
+		binary += String.fromCharCode(bytes[i]);
+	}
+	return btoa(binary);
+}
+
+/**
+ * Verify Resend (Svix) webhook HMAC-SHA256 signature with 5-minute replay tolerance.
+ */
+export async function verifySvixSignature(
+	rawSecret: string,
+	headers: Headers,
+	rawBody: string
+): Promise<boolean> {
+	const svixId = headers.get("svix-id")?.trim();
+	const svixTimestamp = headers.get("svix-timestamp")?.trim();
+	const svixSignature = headers.get("svix-signature")?.trim();
+	if (!svixId || !svixTimestamp || !svixSignature) return false;
+
+	const tsSec = Number(svixTimestamp);
+	if (!Number.isFinite(tsSec)) return false;
+	const nowSec = Math.floor(Date.now() / 1000);
+	if (Math.abs(nowSec - tsSec) > 300) return false;
+
+	const secretBody = rawSecret.startsWith("whsec_")
+		? rawSecret.slice("whsec_".length)
+		: rawSecret;
+	if (!secretBody) return false;
+
+	let keyBytes: Uint8Array<ArrayBuffer>;
+	try {
+		keyBytes = fromBase64(secretBody);
+	} catch {
+		return false;
+	}
+
+	const key = await crypto.subtle.importKey(
+		"raw",
+		keyBytes,
+		{ name: "HMAC", hash: "SHA-256" },
+		false,
+		["sign"]
+	);
+	const signedPayload = `${svixId}.${svixTimestamp}.${rawBody}`;
+	const sigBuf = await crypto.subtle.sign(
+		"HMAC",
+		key,
+		encoder.encode(signedPayload)
+	);
+	const expectedBase64 = toBase64(new Uint8Array(sigBuf));
+
+	for (const part of svixSignature.split(/\s+/)) {
+		const comma = part.indexOf(",");
+		if (comma === -1) continue;
+		const version = part.slice(0, comma);
+		const sig = part.slice(comma + 1);
+		if (version === "v1" && timingSafeEqual(sig, expectedBase64)) {
+			return true;
+		}
+	}
+	return false;
 }

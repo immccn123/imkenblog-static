@@ -5,6 +5,7 @@
 	const cleanApiBase = apiBase.replace(/\/+$/, "");
 
 	type CommentStatus = "pending" | "approved" | "rejected";
+	type NotifyStatus = "none" | "pending_confirm" | "active" | "unsubscribed";
 	type FilterStatus = CommentStatus | "all";
 
 	interface AdminComment {
@@ -19,6 +20,10 @@
 		is_admin: boolean;
 		user_agent: string;
 		created_at: number;
+		notify_status: NotifyStatus;
+		notify_email_masked: string;
+		notify_last_error: string;
+		can_retry_notify: boolean;
 	}
 
 	let checkingAuth = true;
@@ -122,6 +127,53 @@
 		}
 	}
 
+	async function cancelNotification(id: number) {
+		if (!confirm(`确定取消评论 #${id} 的邮件通知并清除已存邮箱吗？`)) return;
+		busyId = id;
+		try {
+			const res = await fetch(`${cleanApiBase}/admin/comments/${id}`, {
+				method: "PATCH",
+				credentials: "same-origin",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ notify_action: "cancel" }),
+			});
+			if (!res.ok) throw new Error(`HTTP ${res.status}`);
+			await loadComments();
+		} catch {
+			errorMsg = "取消邮件通知失败";
+		} finally {
+			busyId = null;
+		}
+	}
+
+	async function retryNotification(id: number) {
+		busyId = id;
+		errorMsg = "";
+		try {
+			const res = await fetch(`${cleanApiBase}/admin/comments/${id}`, {
+				method: "PATCH",
+				credentials: "same-origin",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ notify_action: "retry" }),
+			});
+			const data = (await res.json().catch(() => ({}))) as {
+				ok?: boolean;
+				notify_last_error?: string;
+				error?: string;
+			};
+			if (!res.ok || !data.ok) {
+				errorMsg = data.error || "重发通知失败";
+			} else if (data.notify_last_error) {
+				errorMsg = `重发仍失败：${data.notify_last_error}`;
+			}
+			await loadComments();
+		} catch {
+			errorMsg = "重发通知请求失败";
+		} finally {
+			busyId = null;
+		}
+	}
+
 	async function deleteComment(id: number) {
 		if (!confirm(`确定彻底删除评论 #${id}（及其子回复）吗？`)) return;
 		busyId = id;
@@ -143,13 +195,14 @@
 		if (!replyText.trim()) return;
 		busyId = parent.id;
 		try {
-			// Ensure parent is approved first if still pending
+			// Ensure parent is approved first if still pending; skip standalone confirm email
+			// so the immediate reply sends a single merged approval+reply notification.
 			if (parent.status !== "approved") {
 				await fetch(`${cleanApiBase}/admin/comments/${parent.id}`, {
 					method: "PATCH",
 					credentials: "same-origin",
 					headers: { "Content-Type": "application/json" },
-					body: JSON.stringify({ status: "approved" }),
+					body: JSON.stringify({ status: "approved", skip_confirm_email: true }),
 				});
 			}
 			const res = await fetch(`${cleanApiBase}/comments`, {
@@ -277,6 +330,17 @@
 							{#if c.parent_id}
 								<span class="adm-muted">回复 #{c.parent_id}</span>
 							{/if}
+							{#if c.notify_status && c.notify_status !== "none"}
+								<span class="adm-badge adm-badge-notify-{c.notify_status}">
+									{c.notify_status === "pending_confirm"
+										? "待确认通知"
+										: c.notify_status === "active"
+											? "已订阅通知"
+											: "已退订通知"}{c.notify_email_masked
+										? ` · ${c.notify_email_masked}`
+										: ""}
+								</span>
+							{/if}
 							<span class="adm-time">{formatTime(c.created_at)}</span>
 						</div>
 
@@ -288,6 +352,12 @@
 								<a href={c.author_url} target="_blank" rel="noreferrer noopener">
 									{c.author_url}
 								</a>
+							</div>
+						{/if}
+
+						{#if c.notify_last_error}
+							<div class="adm-notify-err">
+								邮件异常：{c.notify_last_error}
 							</div>
 						{/if}
 
@@ -323,6 +393,26 @@
 							>
 								回复
 							</button>
+							{#if c.can_retry_notify}
+								<button
+									type="button"
+									class="adm-btn"
+									disabled={busyId === c.id}
+									on:click={() => retryNotification(c.id)}
+								>
+									重发通知
+								</button>
+							{/if}
+							{#if c.notify_status === "pending_confirm" || c.notify_status === "active"}
+								<button
+									type="button"
+									class="adm-btn"
+									disabled={busyId === c.id}
+									on:click={() => cancelNotification(c.id)}
+								>
+									取消通知
+								</button>
+							{/if}
 							<button
 								type="button"
 								class="adm-btn adm-btn-danger"
@@ -545,6 +635,24 @@
 		border: 1px solid #d1d5db;
 	}
 
+	.adm-badge-notify-pending_confirm {
+		background: #fef9c3;
+		color: #854d0e;
+		border: 1px solid #fde047;
+	}
+
+	.adm-badge-notify-active {
+		background: #eff6ff;
+		color: #1d4ed8;
+		border: 1px solid #bfdbfe;
+	}
+
+	.adm-badge-notify-unsubscribed {
+		background: #f3f4f6;
+		color: #6b7280;
+		border: 1px solid #d1d5db;
+	}
+
 	.adm-content {
 		white-space: pre-wrap;
 		word-break: break-word;
@@ -560,6 +668,15 @@
 	.adm-extra {
 		font-size: 0.82rem;
 		color: #7a5e61;
+		margin-bottom: 0.65rem;
+	}
+
+	.adm-notify-err {
+		font-size: 0.82rem;
+		color: #a0353f;
+		background: #fdf0f2;
+		border-left: 3px solid #c94a58;
+		padding: 0.35rem 0.6rem;
 		margin-bottom: 0.65rem;
 	}
 

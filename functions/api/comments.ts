@@ -1,8 +1,19 @@
 import { getAdminSession, resolveSiteOrigin } from "../_lib/auth";
-import { computeAvatarKeys, computeIpHash } from "../_lib/crypto";
-import { sendNewCommentNotification } from "../_lib/email";
+import {
+	computeAvatarKeys,
+	computeEmailHash,
+	computeIpHash,
+	encryptString,
+	maskEmail,
+} from "../_lib/crypto";
+import {
+	dispatchReplyNotification,
+	getEmailHashSalt,
+	getNotifyEncryptionKey,
+	sendNewCommentNotification,
+} from "../_lib/email";
 import { getClientIp, isValidSlug, json, sanitizeAuthorUrl } from "../_lib/http";
-import type { PagesContext, PublicComment } from "../_lib/types";
+import type { NotifyStatus, PagesContext, PublicComment } from "../_lib/types";
 
 interface DbPublicRow {
 	id: number;
@@ -116,6 +127,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 		return json({ error: "邮箱格式不正确" }, 400);
 	}
 
+	const notifyRequested = body.notify_reply === true;
+
 	let parentId: number | null = null;
 	if (body.parent_id !== undefined && body.parent_id !== null && body.parent_id !== "") {
 		const parsedParent = Number(body.parent_id);
@@ -135,6 +148,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
 	const adminSession = await getAdminSession(request, env);
 	const isAdmin = adminSession !== null;
+	if (!isAdmin && notifyRequested && !rawEmail) {
+		return json({ error: "开启变动通知需要填写有效的邮箱地址" }, 400);
+	}
 	const authorName = rawAuthorName || (isAdmin ? adminSession.login || "Imken" : "匿名访客");
 	const clientIp = getClientIp(request);
 	const ipHash = env.IP_HASH_SALT
@@ -193,12 +209,43 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 			.run();
 	}
 
+	// 4. Optional encrypted email for post-approval notification confirmation
+	let notifyStatus: NotifyStatus = "none";
+	let notifyEmailEnc = "";
+	let notifyEmailHash = "";
+	let notifyEmailMasked = "";
+
+	if (rawEmail) {
+		const emailHashSalt = getEmailHashSalt(env);
+		if (emailHashSalt) {
+			notifyEmailHash = await computeEmailHash(emailHashSalt, rawEmail);
+		}
+		if (!isAdmin && notifyRequested && notifyEmailHash) {
+			const encKey = getNotifyEncryptionKey(env);
+			const prefRow = await env.DB.prepare(
+				"SELECT status FROM email_preferences WHERE email_hash = ?"
+			)
+				.bind(notifyEmailHash)
+				.first<{ status: "verified" | "opted_out" }>();
+
+			if (prefRow?.status !== "opted_out" && encKey) {
+				notifyStatus = "pending_confirm";
+				notifyEmailEnc = await encryptString(encKey, rawEmail.toLowerCase());
+				notifyEmailMasked = maskEmail(rawEmail);
+			}
+		}
+	}
+
 	const status = isAdmin ? "approved" : "pending";
 	const userAgent = (request.headers.get("User-Agent") || "").slice(0, 255);
 
 	const insertRes = await env.DB.prepare(
-		`INSERT INTO comments (slug, parent_id, author_name, author_url, avatar_token, content, status, is_admin, ip_hash, user_agent, created_at)
-		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+		`INSERT INTO comments (
+			slug, parent_id, author_name, author_url, avatar_token, content,
+			status, is_admin, ip_hash, user_agent, created_at,
+			notify_status, notify_email_enc, notify_email_hash, notify_email_masked
+		)
+		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
 	)
 		.bind(
 			slug,
@@ -211,14 +258,18 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 			isAdmin ? 1 : 0,
 			ipHash,
 			userAgent,
-			now
+			now,
+			notifyStatus,
+			notifyEmailEnc,
+			notifyEmailHash,
+			notifyEmailMasked
 		)
 		.run();
 
 	const newId = insertRes.meta.last_row_id ?? 0;
+	const siteOrigin = resolveSiteOrigin(request, env);
 
 	if (!isAdmin) {
-		const siteOrigin = resolveSiteOrigin(request, env);
 		context.waitUntil(
 			sendNewCommentNotification(env, {
 				commentId: newId,
@@ -228,6 +279,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 				siteOrigin,
 			})
 		);
+	} else if (parentId !== null && newId > 0) {
+		context.waitUntil(dispatchReplyNotification(env, siteOrigin, newId));
 	}
 
 	return json(
@@ -237,7 +290,9 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 			status,
 			message: isAdmin
 				? "评论已直接发布"
-				: "评论已提交，经博主人工审核后显示，感谢留言！",
+				: notifyRequested
+					? "评论已提交，审核通过后显示（首次使用的邮箱届时将收到确认邮件）。"
+					: "评论已提交，经博主人工审核后显示，感谢留言！",
 		},
 		201
 	);

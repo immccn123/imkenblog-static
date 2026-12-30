@@ -1,0 +1,33 @@
+---
+import "../styles/global.css";
+import Header from "../components/Header.astro";
+import Footer from "../components/Footer.svelte";
+import NotifyAction from "../components/NotifyAction.svelte";
+
+const apiBase = import.meta.env.PUBLIC_COMMENTS_API_BASE || "/api";
+---
+
+<!doctype html>
+<html lang="zh-CN">
+	<head>
+		<meta charset="UTF-8" />
+		<meta
+			name="viewport"
+			content="width=device-width, initial-scale=1, minimum-scale=1"
+		/>
+		<meta name="robots" content="noindex, nofollow" />
+		<meta name="color-scheme" content="light dark" />
+		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+		<title>评论通知管理 | Imken发电厂</title>
+	</head>
+
+	<body class="blog-site bg-paper text-neutral-800 dark:text-[#e6e2de] antialiased">
+		<div class="mx-auto flex min-h-screen w-full max-w-[1200px] flex-col px-5 text-base">
+			<Header />
+			<main class="flex-1">
+				<NotifyAction {apiBase} client:only="svelte" />
+			</main>
+			<Footer client:idle />
+		</div>
+	</body>
+</html>

@@ -40,10 +40,13 @@ export interface Env {
 	SESSION_SECRET?: string;
 	AVATAR_HASH_SALT?: string;
 	IP_HASH_SALT?: string;
+	EMAIL_ENCRYPTION_KEY?: string;
+	EMAIL_HASH_SALT?: string;
 	GRAVATAR_UPSTREAM?: string;
 	NOTIFY_EMAIL_TO?: string;
 	NOTIFY_EMAIL_FROM?: string;
 	RESEND_API_KEY?: string;
+	RESEND_WEBHOOK_SECRET?: string;
 }
 
 export interface PagesContext<P extends Record<string, string> = Record<string, string>> {
@@ -55,6 +58,7 @@ export interface PagesContext<P extends Record<string, string> = Record<string, 
 }
 
 export type CommentStatus = "pending" | "approved" | "rejected";
+export type NotifyStatus = "none" | "pending_confirm" | "active" | "unsubscribed";
 
 export interface PublicComment {
 	id: number;
@@ -71,4 +75,8 @@ export interface PublicComment {
 export interface AdminComment extends PublicComment {
 	status: CommentStatus;
 	user_agent: string;
+	notify_status: NotifyStatus;
+	notify_email_masked: string;
+	notify_last_error: string;
+	can_retry_notify: boolean;
 }
