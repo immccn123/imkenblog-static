@@ -29,10 +29,64 @@
 	let activated = false;
 	let loading = false;
 	let loadError = "";
+	let usingDevMock = false;
 
 	let comments: PublicComment[] = [];
 	let isAdmin = false;
 	let adminLogin: string | null = null;
+
+	function buildDevMockComments(targetSlug: string): PublicComment[] {
+		const now = Date.now();
+		const hour = 3600 * 1000;
+		return [
+			{
+				id: 101,
+				slug: targetSlug,
+				parent_id: null,
+				author_name: "User A",
+				author_url: "https://example.com",
+				avatar_url: null,
+				content:
+					"> Lorem ipsum dolor sit amet, consectetur adipiscing elit.\n\n测试占位文本一二三四五六七八九十，`inline_code`，**加粗文本**，~~删除线~~，[示例链接](https://example.com)。",
+				is_admin: false,
+				created_at: now - 36 * hour,
+			},
+			{
+				id: 102,
+				slug: targetSlug,
+				parent_id: 101,
+				author_name: "Admin",
+				author_url: "https://example.com",
+				avatar_url: null,
+				content: "站长回复占位文本。Sed do eiusmod tempor incididunt ut labore et dolore magna aliqua.",
+				is_admin: true,
+				created_at: now - 28 * hour,
+			},
+			{
+				id: 103,
+				slug: targetSlug,
+				parent_id: 102,
+				author_name: "User B",
+				author_url: "",
+				avatar_url: null,
+				content: "楼中楼占位文本。Ut enim ad minim veniam, quis nostrud exercitation ullamco.",
+				is_admin: false,
+				created_at: now - 14 * hour,
+			},
+			{
+				id: 104,
+				slug: targetSlug,
+				parent_id: null,
+				author_name: "User C",
+				author_url: "",
+				avatar_url: null,
+				content:
+					"代码块占位：\n```ts\nconst foo = \"bar\";\nconsole.log(foo);\n```",
+				is_admin: false,
+				created_at: now - 3 * hour,
+			},
+		];
+	}
 
 	// Composer state (Giscus-style Write / Preview tabs)
 	let activeTab: "write" | "preview" = "write";
@@ -52,14 +106,13 @@
 
 	function formatTime(ts: number): string {
 		try {
-			return new Intl.DateTimeFormat("zh-CN", {
-				year: "numeric",
-				month: "2-digit",
-				day: "2-digit",
-				hour: "2-digit",
-				minute: "2-digit",
-				hour12: false,
-			}).format(new Date(ts));
+			const d = new Date(ts);
+			const y = d.getFullYear();
+			const m = d.getMonth() + 1;
+			const day = d.getDate();
+			const hh = String(d.getHours()).padStart(2, "0");
+			const mm = String(d.getMinutes()).padStart(2, "0");
+			return `${y}年${m}月${day}日 @ ${hh}:${mm}`;
 		} catch {
 			return new Date(ts).toISOString();
 		}
@@ -158,7 +211,7 @@
 		replyTo = target;
 		activeTab = "write";
 		await tick();
-		formEl?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+		formEl?.scrollIntoView({ behavior: "instant", block: "nearest" });
 		textareaEl?.focus();
 	}
 
@@ -227,6 +280,7 @@
 				isAdmin?: boolean;
 				adminLogin?: string | null;
 			};
+			usingDevMock = false;
 			comments = data.comments || [];
 			isAdmin = Boolean(data.isAdmin);
 			adminLogin = data.adminLogin ?? null;
@@ -234,6 +288,14 @@
 				loadTurnstileScript();
 			}
 		} catch (err) {
+			if (import.meta.env.DEV) {
+				usingDevMock = true;
+				comments = buildDevMockComments(slug);
+				isAdmin = false;
+				adminLogin = null;
+				loadError = "";
+				return;
+			}
 			loadError = "评论区暂时无法加载，请稍后重试。";
 			console.error(err);
 		} finally {
@@ -286,6 +348,28 @@
 
 		if (!content.trim()) {
 			submitError = "请输入评论内容";
+			return;
+		}
+		if (import.meta.env.DEV && usingDevMock) {
+			const nextId = comments.reduce((m, c) => Math.max(m, c.id), 100) + 1;
+			comments = [
+				...comments,
+				{
+					id: nextId,
+					slug,
+					parent_id: replyTo ? replyTo.id : null,
+					author_name: authorName.trim() || "匿名访客",
+					author_url: authorUrl.trim(),
+					avatar_url: null,
+					content: content.trim(),
+					is_admin: false,
+					created_at: Date.now(),
+				},
+			];
+			submitSuccess = "本地 Mock：评论已添加到当前页面。";
+			content = "";
+			replyTo = null;
+			activeTab = "write";
 			return;
 		}
 		if (!isAdmin && turnstileSiteKey && !turnstileToken) {
@@ -359,7 +443,7 @@
 	class="gsc-main max-w-[1024px] mx-auto mb-8 mt-4"
 	aria-label="评论区"
 >
-	<!-- Giscus-style Header -->
+	<!-- Header -->
 	<div class="gsc-header">
 		<h4 class="gsc-comments-count">
 			{#if !activated}
@@ -367,10 +451,13 @@
 			{:else if loading}
 				正在加载评论……
 			{:else}
-				{comments.length} 条评论
+				<span class="gsc-count-num">{comments.length}</span> 条评论
 			{/if}
 		</h4>
 		<div class="gsc-header-meta">
+			{#if import.meta.env.DEV && usingDevMock}
+				<span class="gsc-mock-tag">本地 Mock</span>
+			{/if}
 			{#if isAdmin}
 				<span class="gsc-author-badge">站长 · {adminLogin}</span>
 				<a class="gsc-muted-link" href="/admin">审核后台</a>
@@ -378,6 +465,10 @@
 				<a class="gsc-muted-link" href="/admin">管理</a>
 			{/if}
 		</div>
+	</div>
+	<div aria-hidden="true" class="gsc-header-rule">
+		<span class="gsc-header-rule-accent"></span>
+		<span class="gsc-header-rule-line"></span>
 	</div>
 
 	{#if !activated}
@@ -402,77 +493,100 @@
 				<div class="gsc-empty-box">还没有评论，在下方写下第一条留言吧。</div>
 			{:else}
 				{#each commentTree as item (item.id)}
-					<article
-						class="gsc-comment"
-						class:gsc-comment-admin={item.is_admin}
-						id="comment-{item.id}"
-					>
-						<div class="gsc-comment-header">
-							<div class="gsc-comment-author">
-								{#if item.avatar_url}
-									<img
-										src={item.avatar_url}
-										alt=""
-										width="30"
-										height="30"
-										loading="lazy"
-										decoding="async"
-										class="gsc-avatar"
-									/>
-								{:else}
-									<span class="gsc-avatar gsc-avatar-fallback" aria-hidden="true">
-										{initialChar(item.author_name)}
-									</span>
-								{/if}
+					<div class="gsc-thread">
+						<article
+							class="gsc-comment"
+							class:gsc-comment-admin={item.is_admin}
+							id="comment-{item.id}"
+						>
+							<div class="gsc-comment-header">
+								<div class="gsc-comment-head-left">
+									{#if item.avatar_url}
+										<img
+											src={item.avatar_url}
+											alt=""
+											width="44"
+											height="44"
+											loading="lazy"
+											decoding="async"
+											class="gsc-avatar"
+										/>
+									{:else}
+										<span class="gsc-avatar gsc-avatar-fallback" aria-hidden="true">
+											{initialChar(item.author_name)}
+										</span>
+									{/if}
 
-								{#if item.author_url}
-									<a
-										href={item.author_url}
-										target="_blank"
-										rel="noreferrer noopener nofollow"
-										class="gsc-author-name gsc-author-link"
-									>
-										{item.author_name}
-									</a>
-								{:else}
-									<span class="gsc-author-name">{item.author_name}</span>
-								{/if}
+									<div class="gsc-author-meta">
+										<div class="gsc-author-row">
+											<svg
+												aria-hidden="true"
+												class="gsc-bookmark-icon"
+												viewBox="0 0 16 20"
+												fill="none"
+												stroke="currentColor"
+												stroke-width="1.5"
+												stroke-linejoin="miter"
+											>
+												<path d="M2 1.5H14V18.5L8 14.2L2 18.5V1.5Z" />
+											</svg>
 
-								{#if item.is_admin}
-									<span class="gsc-author-badge">站长</span>
-								{/if}
+											{#if item.author_url}
+												<a
+													href={item.author_url}
+													target="_blank"
+													rel="noreferrer noopener nofollow"
+													class="gsc-author-name gsc-author-link"
+												>
+													{item.author_name}
+												</a>
+											{:else}
+												<span class="gsc-author-name">{item.author_name}</span>
+											{/if}
 
-								<a href="#comment-{item.id}" class="gsc-timestamp">
-									{formatTime(item.created_at)}
-								</a>
+											{#if item.is_admin}
+												<span class="gsc-author-badge">站长</span>
+											{/if}
+										</div>
+
+										<div class="gsc-time-row">
+											<a href="#comment-{item.id}" class="gsc-timestamp">
+												{formatTime(item.created_at)}
+											</a>
+										</div>
+									</div>
+								</div>
+
+								<button
+									type="button"
+									class="gsc-header-action"
+									on:click={() => startReply(item)}
+								>
+									REPLY
+								</button>
 							</div>
 
-							<button
-								type="button"
-								class="gsc-header-action"
-								on:click={() => startReply(item)}
-							>
-								回复
-							</button>
-						</div>
-
-						<div class="gsc-comment-content">
-							{@html renderSafeComment(item.content)}
-						</div>
+							<div class="gsc-comment-content">
+								{@html renderSafeComment(item.content)}
+							</div>
+						</article>
 
 						{#if item.replies.length > 0}
 							<div class="gsc-replies">
-								<div class="gsc-replies-count">{item.replies.length} 条回复</div>
 								{#each item.replies as rep (rep.id)}
-									<div class="gsc-reply" id="comment-{rep.id}">
-										<div class="gsc-reply-header">
-											<div class="gsc-comment-author">
+									<article
+										class="gsc-comment gsc-reply"
+										class:gsc-comment-admin={rep.is_admin}
+										id="comment-{rep.id}"
+									>
+										<div class="gsc-comment-header">
+											<div class="gsc-comment-head-left">
 												{#if rep.avatar_url}
 													<img
 														src={rep.avatar_url}
 														alt=""
-														width="24"
-														height="24"
+														width="40"
+														height="40"
 														loading="lazy"
 														decoding="async"
 														class="gsc-avatar gsc-avatar-sm"
@@ -486,32 +600,49 @@
 													</span>
 												{/if}
 
-												{#if rep.author_url}
-													<a
-														href={rep.author_url}
-														target="_blank"
-														rel="noreferrer noopener nofollow"
-														class="gsc-author-name gsc-author-link"
-													>
-														{rep.author_name}
-													</a>
-												{:else}
-													<span class="gsc-author-name">{rep.author_name}</span>
-												{/if}
+												<div class="gsc-author-meta">
+													<div class="gsc-author-row">
+														<svg
+															aria-hidden="true"
+															class="gsc-bookmark-icon"
+															viewBox="0 0 16 20"
+															fill="none"
+															stroke="currentColor"
+															stroke-width="1.5"
+															stroke-linejoin="miter"
+														>
+															<path d="M2 1.5H14V18.5L8 14.2L2 18.5V1.5Z" />
+														</svg>
 
-												{#if rep.is_admin}
-													<span class="gsc-author-badge">站长</span>
-												{/if}
+														{#if rep.author_url}
+															<a
+																href={rep.author_url}
+																target="_blank"
+																rel="noreferrer noopener nofollow"
+																class="gsc-author-name gsc-author-link"
+															>
+																{rep.author_name}
+															</a>
+														{:else}
+															<span class="gsc-author-name">{rep.author_name}</span>
+														{/if}
 
-												{#if rep.parent_id && rep.parent_id !== item.id && authorNameById.get(rep.parent_id)}
-													<span class="gsc-reply-mention">
-														回复 @{authorNameById.get(rep.parent_id)}
-													</span>
-												{/if}
+														{#if rep.is_admin}
+															<span class="gsc-author-badge">站长</span>
+														{/if}
+													</div>
 
-												<a href="#comment-{rep.id}" class="gsc-timestamp">
-													{formatTime(rep.created_at)}
-												</a>
+													<div class="gsc-time-row">
+														<a href="#comment-{rep.id}" class="gsc-timestamp">
+															{formatTime(rep.created_at)}
+														</a>
+														{#if rep.parent_id && rep.parent_id !== item.id && authorNameById.get(rep.parent_id)}
+															<span class="gsc-reply-mention">
+																回复 @{authorNameById.get(rep.parent_id)}
+															</span>
+														{/if}
+													</div>
+												</div>
 											</div>
 
 											<button
@@ -519,18 +650,18 @@
 												class="gsc-header-action"
 												on:click={() => startReply(rep)}
 											>
-												回复
+												REPLY
 											</button>
 										</div>
 
-										<div class="gsc-reply-content">
+										<div class="gsc-comment-content">
 											{@html renderSafeComment(rep.content)}
 										</div>
-									</div>
+									</article>
 								{/each}
 							</div>
 						{/if}
-					</article>
+					</div>
 				{/each}
 			{/if}
 		</div>
@@ -657,99 +788,107 @@
 </section>
 
 <style>
-	/* Exact color tokens ported from src/styles/giscus.css */
+	/* Harmonized with site warm-paper + ink + impink palette (zero gloss, zero transitions) */
 	.gsc-main {
-		--color-btn-text: #402e30;
-		--color-btn-bg: #fbeff0;
-		--color-btn-border: #d3a7ae;
-		--color-btn-shadow: 0 1px 0 #e8c9cd;
-		--color-btn-inset-shadow: inset 0 1px 0 #ffffff40;
-		--color-btn-hover-bg: #f2d4d8;
-		--color-btn-hover-border: #c9969c;
-		--color-btn-active-bg: #efd0d4;
-		--color-btn-active-border: #c28990;
-		--color-btn-primary-text: #fff;
-		--color-btn-primary-bg: #cc9aa2;
-		--color-btn-primary-border: #b77f87;
-		--color-btn-primary-shadow: 0 1px 0 #b77f87;
-		--color-btn-primary-inset-shadow: inset 0 1px 0 #ffffff4d;
-		--color-btn-primary-hover-bg: #c28890;
-		--color-btn-primary-hover-border: #a9737a;
-		--color-btn-primary-disabled-text: #ffffffcc;
-		--color-btn-primary-disabled-bg: #e2bbc0;
-		--color-btn-primary-disabled-border: #d3a7ae;
-		--color-fg-default: #402e30;
-		--color-fg-muted: #7a5e61;
-		--color-fg-subtle: #9b7e84;
-		--color-canvas-default: #fff;
-		--color-canvas-inset: #fbeff0;
-		--color-canvas-subtle: #fbeff0;
-		--color-border-default: #e2bbc0;
-		--color-border-muted: #edd3d6;
-		--color-neutral-muted: #e8c9cd;
-		--color-accent-fg: #cc9aa2;
-		--color-accent-emphasis: #cc9aa2;
-		--color-accent-muted: #cc9aa266;
-		--color-accent-subtle: #fbeff0;
+		--color-btn-text: #404040;
+		--color-btn-bg: var(--color-paper);
+		--color-btn-border: #d4d4d4;
+		--color-btn-hover-bg: var(--color-surface);
+		--color-btn-hover-border: #a3a3a3;
+		--color-btn-active-bg: #171717;
+		--color-btn-active-text: #ffffff;
+		--color-btn-primary-text: #ffffff;
+		--color-btn-primary-bg: #c9717e;
+		--color-btn-primary-border: #c9717e;
+		--color-btn-primary-hover-bg: #b8616e;
+		--color-btn-primary-hover-border: #b8616e;
+		--color-btn-primary-disabled-text: #a3a3a3;
+		--color-btn-primary-disabled-bg: var(--color-surface);
+		--color-btn-primary-disabled-border: #e5e5e5;
+		--color-fg-default: #262626;
+		--color-fg-muted: #737373;
+		--color-fg-subtle: #a3a3a3;
+		--color-canvas-default: var(--color-paper);
+		--color-canvas-inset: var(--color-surface);
+		--color-canvas-subtle: var(--color-surface);
+		--color-border-default: #e5e5e5;
+		--color-border-muted: #eceae6;
+		--color-accent-fg: #c9717e;
+		--color-accent-emphasis: var(--color-impink);
+		--color-accent-muted: rgba(204, 154, 162, 0.28);
+		--color-accent-subtle: var(--color-surface);
 		--color-success-fg: #a35b63;
 		--color-danger-fg: #a0353f;
-		--color-danger-muted: #cc9aa280;
-		--color-danger-subtle: #fbeff0;
+		--color-danger-muted: rgba(160, 53, 63, 0.35);
+		--color-danger-subtle: var(--color-surface);
 
 		color: var(--color-fg-default);
 		font-family: var(--font-sans);
 		font-size: 14px;
 		line-height: 1.5;
+		margin-top: 2.25rem;
 	}
 
 	@media (prefers-color-scheme: dark) {
 		.gsc-main {
-			--color-btn-text: #e6e2de;
-			--color-btn-bg: #241f20;
-			--color-btn-border: #523b40;
-			--color-btn-shadow: 0 1px 0 #0d0b0b;
-			--color-btn-inset-shadow: inset 0 1px 0 #ffffff0d;
-			--color-btn-hover-bg: #2f2729;
-			--color-btn-hover-border: #6c4d53;
-			--color-btn-active-bg: #362c2e;
-			--color-btn-active-border: #7d5960;
+			--color-btn-text: #d6d2ce;
+			--color-btn-bg: var(--color-paper);
+			--color-btn-border: #3a3534;
+			--color-btn-hover-bg: var(--color-surface);
+			--color-btn-hover-border: #5a5351;
+			--color-btn-active-bg: #e6e2de;
+			--color-btn-active-text: #141313;
 			--color-btn-primary-text: #141313;
 			--color-btn-primary-bg: #d6a3ab;
-			--color-btn-primary-border: #c48e96;
-			--color-btn-primary-shadow: 0 1px 0 #0d0b0b;
-			--color-btn-primary-inset-shadow: inset 0 1px 0 #ffffff33;
-			--color-btn-primary-hover-bg: #e0b0b8;
-			--color-btn-primary-hover-border: #d6a3ab;
-			--color-btn-primary-disabled-text: #14131380;
-			--color-btn-primary-disabled-bg: #6b4e53;
-			--color-btn-primary-disabled-border: #583f44;
+			--color-btn-primary-border: #d6a3ab;
+			--color-btn-primary-hover-bg: #e2b5bc;
+			--color-btn-primary-hover-border: #e2b5bc;
+			--color-btn-primary-disabled-text: #6e6964;
+			--color-btn-primary-disabled-bg: var(--color-surface);
+			--color-btn-primary-disabled-border: #2c2928;
 			--color-fg-default: #e6e2de;
-			--color-fg-muted: #b09fa2;
-			--color-fg-subtle: #8b7b7e;
-			--color-canvas-default: #1a1818;
-			--color-canvas-inset: #161414;
-			--color-canvas-subtle: #211d1e;
-			--color-border-default: #4a373b;
-			--color-border-muted: #332629;
-			--color-neutral-muted: #3a2c2f;
+			--color-fg-muted: #8f8983;
+			--color-fg-subtle: #6e6964;
+			--color-canvas-default: var(--color-paper);
+			--color-canvas-inset: var(--color-surface);
+			--color-canvas-subtle: var(--color-surface);
+			--color-border-default: #2c2928;
+			--color-border-muted: #242120;
 			--color-accent-fg: #d6a3ab;
-			--color-accent-emphasis: #d6a3ab;
-			--color-accent-muted: #d6a3ab4d;
-			--color-accent-subtle: #261e20;
+			--color-accent-emphasis: var(--color-impink);
+			--color-accent-muted: rgba(214, 163, 171, 0.25);
+			--color-accent-subtle: var(--color-surface);
 			--color-success-fg: #e2a3ad;
 			--color-danger-fg: #f08a93;
-			--color-danger-muted: #d6a3ab66;
-			--color-danger-subtle: #291a1c;
+			--color-danger-muted: rgba(240, 138, 147, 0.35);
+			--color-danger-subtle: var(--color-surface);
 		}
 	}
 
 	.gsc-header {
 		display: flex;
-		align-items: center;
+		align-items: baseline;
 		justify-content: space-between;
-		padding-bottom: 0.75rem;
-		margin-bottom: 1rem;
-		border-bottom: 1px solid var(--color-border-muted);
+		padding-bottom: 0.5rem;
+	}
+
+	.gsc-header-rule {
+		display: flex;
+		align-items: flex-start;
+		margin-bottom: 1.25rem;
+	}
+
+	.gsc-header-rule-accent {
+		width: 36px;
+		height: 2px;
+		background-color: var(--color-impink);
+		flex-shrink: 0;
+	}
+
+	.gsc-header-rule-line {
+		flex: 1;
+		height: 1px;
+		background-color: var(--color-border-default);
 	}
 
 	.gsc-comments-count {
@@ -759,11 +898,20 @@
 		color: var(--color-fg-default);
 	}
 
+	.gsc-count-num {
+		font-variant-numeric: tabular-nums;
+	}
+
 	.gsc-header-meta {
 		display: flex;
 		align-items: center;
 		gap: 0.65rem;
 		font-size: 12px;
+	}
+
+	.gsc-mock-tag {
+		font-size: 11px;
+		color: var(--color-fg-subtle);
 	}
 
 	.gsc-muted-link {
@@ -772,204 +920,213 @@
 	}
 
 	.gsc-muted-link:hover {
-		color: var(--color-accent-fg);
-		text-decoration: underline;
+		color: var(--color-fg-default);
+		outline: 1px dotted currentColor;
+		outline-offset: 2px;
 	}
 
 	.gsc-placeholder-box,
 	.gsc-empty-box {
 		display: flex;
 		align-items: center;
-		justify-content: center;
 		gap: 0.75rem;
-		padding: 1.25rem;
-		border: 1px solid var(--color-border-muted);
-		border-radius: 6px;
-		background: var(--color-canvas-subtle);
+		padding: 0.75rem 0;
 		color: var(--color-fg-muted);
 		font-size: 13px;
 		margin-bottom: 1rem;
 	}
 
-	/* Timeline & Discussion cards */
+	/* Classical bookish comment list (square avatar, bookmark ribbon, single clean bottom hairline) */
 	.gsc-timeline {
 		display: flex;
 		flex-direction: column;
-		gap: 1rem;
-		margin-bottom: 1rem;
+		margin-bottom: 2.25rem;
 	}
 
 	.gsc-comment {
-		border: 1px solid var(--color-border-default);
-		border-radius: 6px;
-		background: var(--color-canvas-default);
-		overflow: hidden;
+		padding: 1.35rem 0;
+		border-bottom: 1px solid var(--color-border-muted);
+		background: transparent;
 	}
 
-	.gsc-comment-admin {
-		border-color: var(--color-accent-emphasis);
+	.gsc-thread:first-child > .gsc-comment {
+		padding-top: 0.35rem;
 	}
 
 	.gsc-comment-header {
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
 		justify-content: space-between;
-		gap: 0.5rem;
-		padding: 8px 16px;
-		background: var(--color-canvas-subtle);
-		border-bottom: 1px solid var(--color-border-muted);
+		gap: 0.75rem;
 	}
 
-	.gsc-comment-author {
+	.gsc-comment-head-left {
 		display: flex;
-		flex-wrap: wrap;
-		align-items: center;
-		gap: 0.5rem;
+		align-items: flex-start;
+		gap: 0.85rem;
 		min-width: 0;
 	}
 
 	.gsc-avatar {
-		width: 30px;
-		height: 30px;
-		border-radius: 999px;
+		width: 44px;
+		height: 44px;
+		border-radius: 0;
 		object-fit: cover;
-		border: 1px solid var(--color-border-muted);
+		background: var(--color-surface);
 		flex-shrink: 0;
 	}
 
 	.gsc-avatar-sm {
-		width: 24px;
-		height: 24px;
-		font-size: 11px;
+		width: 40px;
+		height: 40px;
 	}
 
 	.gsc-avatar-fallback {
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		background: var(--color-canvas-default);
-		color: var(--color-success-fg);
-		font-weight: 700;
-		font-size: 13px;
+		background: var(--color-surface);
+		color: var(--color-fg-muted);
+		font-family: var(--font-serif);
+		font-weight: 500;
+		font-size: 16px;
+	}
+
+	.gsc-comment-admin .gsc-avatar-fallback {
+		color: var(--color-accent-fg);
+	}
+
+	.gsc-author-meta {
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		min-width: 0;
+		padding-top: 1px;
+	}
+
+	.gsc-author-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 0.45rem;
+		color: var(--color-fg-default);
+	}
+
+	.gsc-comment-admin .gsc-author-row {
+		color: var(--color-accent-fg);
+	}
+
+	.gsc-bookmark-icon {
+		width: 13px;
+		height: 16px;
+		flex-shrink: 0;
+		opacity: 0.85;
 	}
 
 	.gsc-author-name {
-		font-weight: 600;
-		color: var(--color-fg-default);
+		font-family: var(--font-serif);
+		font-size: 1.2rem;
+		font-weight: 400;
+		line-height: 1.25;
+		color: inherit;
 		text-decoration: none;
 	}
 
 	.gsc-author-link:hover {
 		color: var(--color-accent-fg);
-		text-decoration: underline;
+		outline: 1px dotted currentColor;
+		outline-offset: 2px;
 	}
 
 	.gsc-author-badge {
 		display: inline-block;
-		padding: 0 6px;
-		font-size: 11px;
+		padding: 0 5px;
+		font-family: var(--font-sans);
+		font-size: 10.5px;
 		font-weight: 500;
 		letter-spacing: 0.06em;
-		line-height: 18px;
+		line-height: 16px;
 		border-radius: 0;
 		border: 1px solid var(--color-success-fg);
 		color: var(--color-success-fg);
-		background: var(--color-canvas-default);
+		background: transparent;
+	}
+
+	.gsc-time-row {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: baseline;
+		gap: 0.5rem;
 	}
 
 	.gsc-timestamp {
-		font-size: 12px;
+		font-family: var(--font-serif);
+		font-size: 12.5px;
 		color: var(--color-fg-muted);
 		text-decoration: none;
+		font-variant-numeric: tabular-nums;
 	}
 
 	.gsc-timestamp:hover {
+		color: var(--color-fg-default);
+		outline: 1px dotted currentColor;
+		outline-offset: 2px;
+	}
+
+	.gsc-reply-mention {
+		font-family: var(--font-sans);
+		font-size: 12px;
 		color: var(--color-accent-fg);
-		text-decoration: underline;
 	}
 
 	.gsc-header-action {
 		background: transparent;
-		border: 1px solid transparent;
-		border-radius: 6px;
-		padding: 2px 8px;
-		font-size: 12px;
-		color: var(--color-fg-muted);
+		border: none;
+		padding: 2px 4px;
+		font-family: var(--font-sans);
+		font-size: 11px;
+		font-weight: 500;
+		letter-spacing: 0.08em;
+		color: var(--color-impink);
 		cursor: pointer;
 		flex-shrink: 0;
 	}
 
 	.gsc-header-action:hover {
-		color: var(--color-fg-default);
-		background: var(--color-btn-hover-bg);
-		border-color: var(--color-btn-border);
+		color: var(--color-accent-fg);
+		outline: 1px dotted currentColor;
+		outline-offset: 2px;
+	}
+
+	.gsc-header-action:focus-visible,
+	.gsc-header-action:active {
+		background: var(--color-btn-primary-bg);
+		color: var(--color-btn-primary-text);
+		outline: none;
 	}
 
 	.gsc-comment-content {
-		padding: 16px;
+		margin-top: 0.65rem;
 		font-family: var(--font-serif);
-		font-size: 14px;
-		line-height: 1.65;
+		font-size: 15px;
+		line-height: 1.75;
 		word-break: break-word;
 	}
 
-	/* Nested Replies (Giscus inset style inside parent card) */
+	/* Clean indented replies (no vertical bar, no box) */
 	.gsc-replies {
-		background: var(--color-canvas-inset);
-		border-top: 1px solid var(--color-border-muted);
-		padding: 8px 16px 12px;
-	}
-
-	.gsc-replies-count {
-		font-size: 12px;
-		font-weight: 600;
-		color: var(--color-fg-muted);
-		margin-bottom: 6px;
-	}
-
-	.gsc-reply {
-		padding: 10px 0 10px 12px;
-		border-left: 2px solid var(--color-border-default);
-		border-top: 1px solid var(--color-border-muted);
-	}
-
-	.gsc-reply:first-of-type {
-		border-top: none;
-	}
-
-	.gsc-reply-header {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 0.5rem;
-		margin-bottom: 6px;
-	}
-
-	.gsc-reply-mention {
-		font-size: 12px;
-		color: var(--color-success-fg);
-	}
-
-	.gsc-reply-content {
-		padding-left: 32px;
-		font-family: var(--font-serif);
-		font-size: 14px;
-		line-height: 1.6;
-		word-break: break-word;
+		margin-left: 3.5rem;
 	}
 
 	@media (max-width: 640px) {
-		.gsc-reply-content {
-			padding-left: 0;
+		.gsc-replies {
+			margin-left: 1.5rem;
 		}
 	}
 
-	/* Giscus-style Comment Box */
+	/* Open, border-free resting composer */
 	.gsc-comment-box {
-		border: 1px solid var(--color-border-default);
-		border-radius: 6px;
-		background: var(--color-canvas-default);
-		overflow: hidden;
+		background: transparent;
 	}
 
 	.gsc-comment-box-tabs {
@@ -978,25 +1135,20 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 0.5rem;
-		padding: 8px 8px 0;
-		background: var(--color-canvas-subtle);
-		border-bottom: 1px solid var(--color-border-default);
+		margin-bottom: 0.65rem;
 	}
 
 	.gsc-tab-group {
 		display: flex;
-		gap: 2px;
-		margin-bottom: -1px;
+		gap: 1rem;
 	}
 
 	.gsc-tab {
-		padding: 6px 14px;
+		padding: 2px 0;
 		font-size: 13px;
 		color: var(--color-fg-muted);
 		background: transparent;
-		border: 1px solid transparent;
-		border-bottom: none;
-		border-radius: 6px 6px 0 0;
+		border: none;
 		cursor: pointer;
 	}
 
@@ -1007,16 +1159,12 @@
 	.gsc-tab-active {
 		color: var(--color-fg-default);
 		font-weight: 600;
-		background: var(--color-canvas-default);
-		border-color: var(--color-border-default);
-		border-bottom: 1px solid var(--color-canvas-default);
 	}
 
 	.gsc-reply-indicator {
 		display: flex;
 		align-items: center;
 		gap: 0.5rem;
-		padding: 0 8px 6px;
 		font-size: 12px;
 		color: var(--color-fg-muted);
 	}
@@ -1024,18 +1172,19 @@
 	.gsc-cancel-btn {
 		background: none;
 		border: none;
-		color: var(--color-success-fg);
+		color: var(--color-accent-fg);
 		cursor: pointer;
 		font-size: 12px;
 		padding: 0;
 	}
 
 	.gsc-cancel-btn:hover {
-		text-decoration: underline;
+		outline: 1px dotted currentColor;
+		outline-offset: 2px;
 	}
 
 	.gsc-comment-box-main {
-		padding: 8px;
+		padding: 0;
 	}
 
 	.gsc-visitor-fields {
@@ -1055,13 +1204,24 @@
 	.gsc-textarea {
 		width: 100%;
 		box-sizing: border-box;
-		border: 1px solid var(--color-border-default);
-		border-radius: 6px;
-		padding: 6px 10px;
-		font-size: 13px;
+		border: 1px solid transparent;
+		border-radius: 0;
 		color: var(--color-fg-default);
-		background: var(--color-canvas-subtle);
-		transition: background-color 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+		background: var(--color-surface);
+	}
+
+	.gsc-input {
+		padding: 7px 10px;
+		font-size: 13px;
+	}
+
+	.gsc-textarea {
+		min-height: 112px;
+		resize: vertical;
+		font-family: var(--font-serif);
+		font-size: 15px;
+		line-height: 1.7;
+		padding: 10px 12px;
 	}
 
 	.gsc-input::placeholder,
@@ -1072,38 +1232,27 @@
 	.gsc-input:focus,
 	.gsc-textarea:focus {
 		outline: none;
-		background: var(--color-canvas-default);
-		border-color: var(--color-accent-emphasis);
-		box-shadow: 0 0 0 3px var(--color-accent-muted);
-	}
-
-	.gsc-textarea {
-		min-height: 108px;
-		resize: vertical;
-		font-family: var(--font-serif);
-		font-size: 14px;
-		line-height: 1.6;
-		padding: 10px 12px;
+		border-color: var(--color-impink);
 	}
 
 	.gsc-textarea::placeholder {
 		font-family: var(--font-sans);
+		font-size: 13px;
 	}
 
 	.gsc-preview-area {
-		min-height: 108px;
+		min-height: 112px;
 		padding: 10px 12px;
-		border: 1px solid var(--color-border-muted);
-		border-radius: 6px;
-		background: var(--color-canvas-default);
+		background: var(--color-surface);
 		font-family: var(--font-serif);
-		font-size: 14px;
-		line-height: 1.65;
+		font-size: 15px;
+		line-height: 1.7;
 		word-break: break-word;
 	}
 
 	.gsc-preview-empty {
 		font-family: var(--font-sans);
+		font-size: 13px;
 		color: var(--color-fg-subtle);
 	}
 
@@ -1113,7 +1262,7 @@
 		align-items: center;
 		justify-content: space-between;
 		gap: 8px;
-		padding: 0 8px 8px;
+		margin-top: 10px;
 	}
 
 	.gsc-markdown-hint {
@@ -1121,107 +1270,102 @@
 		color: var(--color-fg-muted);
 	}
 
-	/* Primer Buttons matching giscus.css */
+	/* Flat crisp buttons */
 	.gsc-btn {
 		padding: 5px 12px;
 		font-size: 13px;
 		font-weight: 500;
 		color: var(--color-btn-text);
-		background: var(--color-btn-bg);
-		border: 1px solid var(--color-btn-border);
-		border-radius: 6px;
-		box-shadow: var(--color-btn-shadow), var(--color-btn-inset-shadow);
+		background: var(--color-surface);
+		border: none;
+		border-radius: 0;
 		cursor: pointer;
 	}
 
 	.gsc-btn:hover {
-		background: var(--color-btn-hover-bg);
-		border-color: var(--color-btn-hover-border);
+		outline: 1px dotted currentColor;
+		outline-offset: 2px;
 	}
 
 	.gsc-btn:active {
 		background: var(--color-btn-active-bg);
-		border-color: var(--color-btn-active-border);
-		box-shadow: unset;
+		color: var(--color-btn-active-text);
+		outline: none;
 	}
 
 	.gsc-btn-primary {
 		padding: 5px 16px;
-		font-size: 14px;
+		font-size: 13px;
 		font-weight: 500;
 		color: var(--color-btn-primary-text);
 		background: var(--color-btn-primary-bg);
-		border: 1px solid var(--color-btn-primary-border);
-		border-radius: 6px;
-		box-shadow: var(--color-btn-primary-shadow), var(--color-btn-primary-inset-shadow);
+		border: none;
+		border-radius: 0;
 		cursor: pointer;
-		transition: background-color 0.12s ease, border-color 0.12s ease;
 	}
 
 	.gsc-btn-primary:hover:not(:disabled) {
 		background: var(--color-btn-primary-hover-bg);
-		border-color: var(--color-btn-primary-hover-border);
-	}
-
-	.gsc-btn-primary:active:not(:disabled) {
-		box-shadow: unset;
 	}
 
 	.gsc-btn-primary:disabled {
 		color: var(--color-btn-primary-disabled-text);
-		background: var(--color-btn-primary-disabled-bg);
-		border-color: var(--color-btn-primary-disabled-border);
-		box-shadow: none;
+		background: var(--color-surface);
 		cursor: not-allowed;
 	}
 
 	.gsc-flash {
-		margin: 0 8px 8px;
-		padding: 8px 12px;
-		border-radius: 6px;
+		margin-top: 10px;
+		padding: 4px 10px;
 		font-size: 13px;
+		background: transparent;
 	}
 
 	.gsc-flash-error {
-		background: var(--color-danger-subtle);
-		border: 1px solid var(--color-danger-muted);
+		border-left: 2px solid var(--color-danger-fg);
 		color: var(--color-danger-fg);
 	}
 
 	.gsc-flash-success {
-		background: var(--color-accent-subtle);
-		border: 1px solid var(--color-border-default);
+		border-left: 2px solid var(--color-impink);
 		color: var(--color-success-fg);
 	}
 
 	/* Rendered Markdown inside comments */
 	:global(.gsc-link) {
-		color: var(--color-success-fg);
+		color: var(--color-accent-fg);
 		text-decoration: underline;
+		text-underline-offset: 2px;
+	}
+
+	:global(.gsc-link:hover) {
+		outline: 1px dotted currentColor;
+		outline-offset: 2px;
 	}
 
 	:global(.gsc-inline-code) {
-		background: var(--color-canvas-subtle);
-		color: var(--color-success-fg);
-		padding: 0.15em 0.35em;
-		border-radius: 4px;
-		font-size: 85%;
+		background: var(--color-surface);
+		color: var(--color-fg-default);
+		padding: 0.1em 0.35em;
+		border-radius: 0;
+		font-size: 86%;
 	}
 
 	:global(.gsc-pre) {
-		background: var(--color-canvas-subtle);
-		border: 1px solid var(--color-border-default);
-		border-radius: 6px;
+		background: var(--color-surface);
+		border-radius: 0;
 		padding: 10px 12px;
 		overflow-x: auto;
 		margin: 8px 0;
 		font-size: 85%;
+		line-height: 1.55;
 	}
 
 	:global(.gsc-quote) {
 		margin: 6px 0;
-		padding: 0 12px;
+		padding: 4px 12px;
 		color: var(--color-fg-muted);
-		border-left: 3px solid var(--color-border-default);
+		background: var(--color-surface);
+		border-left: 2px solid var(--color-impink);
 	}
 </style>
