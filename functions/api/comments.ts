@@ -209,7 +209,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 			.run();
 	}
 
-	// 4. Optional encrypted email for post-approval notification confirmation
+	// 4. Encrypted email storage (for admin visibility & optional post-approval notification)
 	let notifyStatus: NotifyStatus = "none";
 	let notifyEmailEnc = "";
 	let notifyEmailHash = "";
@@ -217,21 +217,23 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 
 	if (rawEmail) {
 		const emailHashSalt = getEmailHashSalt(env);
+		const encKey = getNotifyEncryptionKey(env);
 		if (emailHashSalt) {
 			notifyEmailHash = await computeEmailHash(emailHashSalt, rawEmail);
 		}
-		if (!isAdmin && notifyRequested && notifyEmailHash) {
-			const encKey = getNotifyEncryptionKey(env);
+		if (encKey) {
+			notifyEmailEnc = await encryptString(encKey, rawEmail.toLowerCase());
+			notifyEmailMasked = maskEmail(rawEmail);
+		}
+		if (!isAdmin && notifyRequested && notifyEmailHash && notifyEmailEnc) {
 			const prefRow = await env.DB.prepare(
 				"SELECT status FROM email_preferences WHERE email_hash = ?"
 			)
 				.bind(notifyEmailHash)
 				.first<{ status: "verified" | "opted_out" }>();
 
-			if (prefRow?.status !== "opted_out" && encKey) {
+			if (prefRow?.status !== "opted_out") {
 				notifyStatus = "pending_confirm";
-				notifyEmailEnc = await encryptString(encKey, rawEmail.toLowerCase());
-				notifyEmailMasked = maskEmail(rawEmail);
 			}
 		}
 	}

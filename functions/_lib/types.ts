@@ -76,7 +76,9 @@ export interface AdminComment extends PublicComment {
 	status: CommentStatus;
 	user_agent: string;
 	notify_status: NotifyStatus;
+	notify_email: string;
 	notify_email_masked: string;
+	email_opted_out: boolean;
 	notify_last_error: string;
 	can_retry_notify: boolean;
 }

@@ -21,7 +21,9 @@
 		user_agent: string;
 		created_at: number;
 		notify_status: NotifyStatus;
+		notify_email: string;
 		notify_email_masked: string;
+		email_opted_out: boolean;
 		notify_last_error: string;
 		can_retry_notify: boolean;
 	}
@@ -39,6 +41,10 @@
 
 	let replyingId: number | null = null;
 	let replyText = "";
+	let editingNotifyId: number | null = null;
+	let editNotifyEmail = "";
+	let editNotifyStatus: NotifyStatus = "none";
+	let editClearOptOut = false;
 	let busyId: number | null = null;
 
 	function formatTime(ts: number): string {
@@ -141,6 +147,50 @@
 			await loadComments();
 		} catch {
 			errorMsg = "取消邮件通知失败";
+		} finally {
+			busyId = null;
+		}
+	}
+
+	function openNotifyEditor(c: AdminComment) {
+		if (editingNotifyId === c.id) {
+			editingNotifyId = null;
+			return;
+		}
+		replyingId = null;
+		editingNotifyId = c.id;
+		editNotifyEmail = c.notify_email || "";
+		editNotifyStatus = c.notify_status || "none";
+		editClearOptOut = false;
+	}
+
+	async function saveNotifyEdit(id: number) {
+		busyId = id;
+		errorMsg = "";
+		try {
+			const res = await fetch(`${cleanApiBase}/admin/comments/${id}`, {
+				method: "PATCH",
+				credentials: "same-origin",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					notify_action: "update",
+					notify_status: editNotifyStatus,
+					notify_email: editNotifyEmail.trim(),
+					clear_optout: editClearOptOut,
+				}),
+			});
+			const data = (await res.json().catch(() => ({}))) as {
+				ok?: boolean;
+				error?: string;
+			};
+			if (!res.ok || !data.ok) {
+				errorMsg = data.error || "保存订阅设置失败";
+				return;
+			}
+			editingNotifyId = null;
+			await loadComments();
+		} catch {
+			errorMsg = "保存订阅设置请求失败";
 		} finally {
 			busyId = null;
 		}
@@ -336,22 +386,32 @@
 										? "待确认通知"
 										: c.notify_status === "active"
 											? "已订阅通知"
-											: "已退订通知"}{c.notify_email_masked
-										? ` · ${c.notify_email_masked}`
-										: ""}
+											: "已退订通知"}
 								</span>
+							{/if}
+							{#if c.email_opted_out}
+								<span class="adm-badge adm-badge-optout">整站拒收</span>
 							{/if}
 							<span class="adm-time">{formatTime(c.created_at)}</span>
 						</div>
 
 						<div class="adm-content">{c.content}</div>
 
-						{#if c.author_url}
+						{#if c.notify_email || c.notify_email_masked || c.author_url}
 							<div class="adm-extra">
-								网址：
-								<a href={c.author_url} target="_blank" rel="noreferrer noopener">
-									{c.author_url}
-								</a>
+								{#if c.notify_email || c.notify_email_masked}
+									<span class="adm-extra-item">
+										邮箱：<code>{c.notify_email || c.notify_email_masked}</code>
+									</span>
+								{/if}
+								{#if c.author_url}
+									<span class="adm-extra-item">
+										网址：
+										<a href={c.author_url} target="_blank" rel="noreferrer noopener">
+											{c.author_url}
+										</a>
+									</span>
+								{/if}
 							</div>
 						{/if}
 
@@ -387,11 +447,20 @@
 								class="adm-btn"
 								disabled={busyId === c.id}
 								on:click={() => {
+									editingNotifyId = null;
 									replyingId = replyingId === c.id ? null : c.id;
 									replyText = "";
 								}}
 							>
 								回复
+							</button>
+							<button
+								type="button"
+								class="adm-btn"
+								disabled={busyId === c.id}
+								on:click={() => openNotifyEditor(c)}
+							>
+								编辑订阅
 							</button>
 							{#if c.can_retry_notify}
 								<button
@@ -400,7 +469,7 @@
 									disabled={busyId === c.id}
 									on:click={() => retryNotification(c.id)}
 								>
-									重发通知
+									{c.notify_last_error ? "重发通知" : "发送确认信"}
 								</button>
 							{/if}
 							{#if c.notify_status === "pending_confirm" || c.notify_status === "active"}
@@ -422,6 +491,54 @@
 								删除
 							</button>
 						</div>
+
+						{#if editingNotifyId === c.id}
+							<div class="adm-notify-editor">
+								<div class="adm-notify-fields">
+									<label class="adm-field">
+										<span>邮箱地址</span>
+										<input
+											type="email"
+											bind:value={editNotifyEmail}
+											maxlength="120"
+											placeholder="留空则清除已存邮箱"
+										/>
+									</label>
+									<label class="adm-field">
+										<span>订阅状态</span>
+										<select bind:value={editNotifyStatus}>
+											<option value="none">未开启（none）</option>
+											<option value="pending_confirm">待确认（pending_confirm）</option>
+											<option value="active">已订阅（active）</option>
+											<option value="unsubscribed">已退订（unsubscribed，清空邮箱）</option>
+										</select>
+									</label>
+								</div>
+								{#if c.email_opted_out}
+									<label class="adm-optout-check">
+										<input type="checkbox" bind:checked={editClearOptOut} />
+										<span>同时解除该邮箱的整站拒收状态</span>
+									</label>
+								{/if}
+								<div class="adm-reply-actions">
+									<button
+										type="button"
+										class="adm-btn-primary"
+										disabled={busyId === c.id}
+										on:click={() => saveNotifyEdit(c.id)}
+									>
+										保存订阅设置
+									</button>
+									<button
+										type="button"
+										class="adm-btn"
+										on:click={() => (editingNotifyId = null)}
+									>
+										取消
+									</button>
+								</div>
+							</div>
+						{/if}
 
 						{#if replyingId === c.id}
 							<div class="adm-reply-box">
@@ -653,6 +770,12 @@
 		border: 1px solid #d1d5db;
 	}
 
+	.adm-badge-optout {
+		background: #fdf0f2;
+		color: #a0353f;
+		border: 1px solid #e2b1b5;
+	}
+
 	.adm-content {
 		white-space: pre-wrap;
 		word-break: break-word;
@@ -666,9 +789,65 @@
 	}
 
 	.adm-extra {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0.4rem 1.25rem;
 		font-size: 0.82rem;
 		color: #7a5e61;
 		margin-bottom: 0.65rem;
+	}
+
+	.adm-extra code {
+		font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+		background: #fbeff0;
+		padding: 0.05rem 0.35rem;
+		color: #402e30;
+	}
+
+	.adm-notify-editor {
+		margin-top: 0.75rem;
+		padding: 0.75rem;
+		background: #fbeff066;
+		border: 1px solid #e2bbc0;
+		border-radius: 0.375rem;
+		display: flex;
+		flex-direction: column;
+		gap: 0.6rem;
+	}
+
+	.adm-notify-fields {
+		display: grid;
+		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+		gap: 0.6rem;
+	}
+
+	.adm-field {
+		display: flex;
+		flex-direction: column;
+		gap: 0.25rem;
+		font-size: 0.82rem;
+		color: #7a5e61;
+	}
+
+	.adm-field input,
+	.adm-field select {
+		width: 100%;
+		background: #fff;
+		color: #402e30;
+		border: 1px solid #e2bbc0;
+		border-radius: 0.375rem;
+		padding: 0.4rem 0.6rem;
+		font-size: 0.88rem;
+		box-sizing: border-box;
+	}
+
+	.adm-optout-check {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.4rem;
+		font-size: 0.84rem;
+		color: #a0353f;
+		cursor: pointer;
 	}
 
 	.adm-notify-err {
