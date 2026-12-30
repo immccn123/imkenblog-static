@@ -35,7 +35,7 @@ function invokeLoad(plugin, ctx, id) {
 
 // https://astro.build/config
 export default defineConfig({
-	site: "https://new-blog.imken.moe",
+	site: "https://blog.imken.moe",
 	integrations: [sitemap(), svelte()],
 	markdown: {
 		syntaxHighlight: false,
