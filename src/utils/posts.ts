@@ -1,5 +1,6 @@
 import { getCollection } from "astro:content";
 import type { CollectionEntry } from "astro:content";
+import { getShanghaiDateParts } from "./date";
 
 async function getPublishedPosts(): Promise<CollectionEntry<"blog">[]> {
 	const posts = await getCollection("blog");
@@ -103,9 +104,7 @@ export async function getTimeline(): Promise<TimelineYear[]> {
 	> = {};
 
 	for (const post of posts) {
-		const date = new Date(post.data.date);
-		const year = date.getFullYear();
-		const month = date.getMonth() + 1;
+		const { year, month } = getShanghaiDateParts(post.data.date);
 
 		byDate[year] ??= {};
 		byDate[year][month] ??= [];
