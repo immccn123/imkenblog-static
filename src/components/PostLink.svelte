@@ -73,7 +73,7 @@
 		</div>
 		<p class="mt-3 leading-relaxed text-content text-neutral-700 dark:text-[#cbc5be]">
 			{#if encrypted}
-				<span class="text-[#888] dark:text-[#8f8983]">加密文章，需输入密码查看。</span>
+				<span class="text-[#888] dark:text-[#8f8983]">本文是一篇加密文章</span>
 			{:else}
 				{description ?? generateDescriptionFromHtml(html)}
 			{/if}

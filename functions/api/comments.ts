@@ -293,8 +293,8 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 			message: isAdmin
 				? "评论已直接发布"
 				: notifyRequested
-					? "评论已提交，审核通过后显示（首次使用的邮箱届时将收到确认邮件）。"
-					: "评论已提交，经博主人工审核后显示，感谢留言！",
+					? "评论已提交，审核通过后显示，届时将发送通知确认邮件。"
+					: "评论已提交，审核通过后显示。",
 		},
 		201
 	);

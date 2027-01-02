@@ -377,7 +377,7 @@
 		{:else if filteredAssets.length === 0}
 			<div class="px-3 py-8 text-center text-xs leading-relaxed" style="color: var(--vsc-muted);">
 				<div>{searchQuery ? "没有匹配的文件" : "暂无静态文件"}</div>
-				<div class="mt-1 text-[11px] opacity-80">拖入文件即可暂存，提交文章时一并推送</div>
+				<div class="mt-1 text-[11px] opacity-80">拖入文件添加</div>
 			</div>
 		{:else}
 			<div class="space-y-1.5">

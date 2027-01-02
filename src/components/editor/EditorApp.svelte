@@ -2041,12 +2041,8 @@
 										(e.currentTarget as HTMLInputElement).checked,
 									)}
 							/>
-							<span>本机保存密码{hasSavedPwd ? "（已存）" : ""}</span>
+							<span>记住密码{hasSavedPwd ? "（已存）" : ""}</span>
 						</label>
-
-						<span class="ml-auto hidden text-[11px] sm:inline" style="color: var(--vsc-muted);">
-							Argon2id + AES-256-GCM · 提交时自动加密
-						</span>
 					{/if}
 				</div>
 			{/if}
@@ -2097,7 +2093,7 @@
 								解密编辑 {activeTab.name}
 							</div>
 							<p style="color: var(--vsc-muted);">
-								该文章已通过 Argon2id + AES-256-GCM 加密，请输入密码在本地解密后编辑。
+								请输入密码解密后编辑。
 							</p>
 							<div class="flex items-center gap-1.5">
 								<input
@@ -2122,7 +2118,7 @@
 								style="color: var(--vsc-muted);"
 							>
 								<input type="checkbox" bind:checked={unlockRememberPassword} disabled={unlockBusy} />
-								<span>在当前浏览器保存密码（下次打开自动解密）</span>
+								<span>记住密码</span>
 							</label>
 							{#if unlockError}
 								<p style="color: var(--vsc-danger);">{unlockError}</p>
@@ -2206,33 +2202,24 @@
 					</div>
 				{/if}
 			{:else}
-				<!-- WELCOME SCREEN -->
 				<div class="vsc-scroll flex flex-1 flex-col items-center justify-center overflow-y-auto p-8">
 					<div class="w-full max-w-lg space-y-6">
-						<div class="space-y-1.5">
-							<div class="flex items-center gap-2">
-								<span class="h-3 w-3 rounded-full" style="background: var(--vsc-accent);"></span>
-								<h1 class="text-xl font-bold tracking-tight" style="color: var(--vsc-text-strong);">
-									Imken Studio
-								</h1>
-							</div>
-							<p class="text-xs leading-relaxed" style="color: var(--vsc-muted);">
-								博客在线编辑器，支持 Markdown 预览与图片上传。
-							</p>
+						<div class="flex items-center gap-2">
+							<span class="h-3 w-3 rounded-full" style="background: var(--vsc-accent);"></span>
+							<h1 class="text-xl font-bold tracking-tight" style="color: var(--vsc-text-strong);">
+								Imken Studio
+							</h1>
 						</div>
 
 						<div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
 							<button
 								type="button"
-								class="flex flex-col items-start gap-1 rounded-lg border p-4 text-left transition-colors hover:opacity-90"
+								class="flex flex-col items-start justify-center gap-1 rounded-lg border p-4 text-left transition-colors hover:opacity-90"
 								style="background: var(--vsc-surface); border-color: var(--vsc-border);"
 								onclick={handleCreateNewPost}
 							>
 								<span class="text-sm font-semibold" style="color: var(--vsc-accent);">
 									＋ 新建文章
-								</span>
-								<span class="text-xs" style="color: var(--vsc-muted);">
-									新建一篇 Markdown 文章
 								</span>
 							</button>
 
@@ -2348,7 +2335,7 @@
 
 			{#if activeTab}
 				<span class="hidden sm:inline">
-					{activeTabDirty ? "● 未提交（已暂存本地）" : "✓ 已同步"}
+					{activeTabDirty ? "● 未提交" : "✓ 已同步"}
 				</span>
 			{/if}
 			{#if stagedAssetCount > 0}

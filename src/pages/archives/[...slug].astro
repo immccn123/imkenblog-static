@@ -44,7 +44,7 @@ const rendered = isEncrypted ? null : await render(post);
 const Content = rendered?.Content;
 const headings = isEncrypted ? [] : (rendered?.headings ?? []);
 const pageDescription = isEncrypted
-	? "加密文章，需输入密码查看。"
+	? "本文是一篇加密文章"
 	: (post.data.description ??
 		generateDescriptionFromHtml(post.rendered?.html ?? "没有描述"));
 ---

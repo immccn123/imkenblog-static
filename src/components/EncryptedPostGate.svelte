@@ -64,9 +64,7 @@
 				if (persistChoice) {
 					localStorage.setItem(`${LOCAL_KEY_PREFIX}${postId}`, pwd);
 				}
-			} catch {
-				// Ignore storage errors
-			}
+			} catch {}
 
 			window.dispatchEvent(
 				new CustomEvent("imken:post-unlocked", {
@@ -101,9 +99,7 @@
 		try {
 			sessionStorage.removeItem(`${SESSION_KEY_PREFIX}${postId}`);
 			localStorage.removeItem(`${LOCAL_KEY_PREFIX}${postId}`);
-		} catch {
-			// Ignore storage errors
-		}
+		} catch {}
 		window.dispatchEvent(new CustomEvent("imken:post-locked", { detail: { postId } }));
 	}
 
@@ -115,9 +111,7 @@
 			if (s) candidates.push({ pwd: s, persist: false });
 			const l = localStorage.getItem(`${LOCAL_KEY_PREFIX}${postId}`);
 			if (l && l !== s) candidates.push({ pwd: l, persist: true });
-		} catch {
-			// Ignore
-		}
+		} catch {}
 		const editorPwd = readEditorSavedPassword(postId);
 		if (editorPwd && !candidates.some((c) => c.pwd === editorPwd)) {
 			candidates.push({ pwd: editorPwd, persist: false });
@@ -136,9 +130,8 @@
 
 {#if unlocked}
 	<div class="epg-unlocked-bar not-prose">
-		<span class="epg-unlocked-label">已本地解密</span>
 		<button type="button" class="epg-relock-btn" on:click={handleRelock}>
-			重新锁定
+			锁定
 		</button>
 	</div>
 
@@ -158,7 +151,7 @@
 		{#if !envelope}
 			<p class="epg-error">该文章标记为加密，但未找到有效的密文块。</p>
 		{:else if autoTrying}
-			<p class="epg-hint">正在尝试使用已保存的密码解密……</p>
+			<p class="epg-hint">解密中……</p>
 		{:else}
 			<p class="epg-lead">这是一篇加密文章，请输入密码以在本地解密阅读。</p>
 
@@ -202,7 +195,7 @@
 
 				<label class="epg-remember">
 					<input type="checkbox" bind:checked={rememberLocal} disabled={decrypting} />
-					<span>在当前浏览器记住此篇密码</span>
+					<span>记住密码</span>
 				</label>
 
 				{#if errorMsg}
@@ -329,14 +322,12 @@
 	.epg-unlocked-bar {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 0.75rem;
+		justify-content: flex-end;
 		margin-bottom: 1.25rem;
 		padding-bottom: 0.5rem;
 		border-bottom: 1px solid #eceae6;
 		font-family: var(--font-sans);
 		font-size: 0.8rem;
-		color: #888;
 	}
 
 	.epg-relock-btn {

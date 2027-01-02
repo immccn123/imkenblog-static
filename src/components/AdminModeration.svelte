@@ -507,10 +507,10 @@
 									<label class="adm-field">
 										<span>订阅状态</span>
 										<select bind:value={editNotifyStatus}>
-											<option value="none">未开启（none）</option>
-											<option value="pending_confirm">待确认（pending_confirm）</option>
-											<option value="active">已订阅（active）</option>
-											<option value="unsubscribed">已退订（unsubscribed，清空邮箱）</option>
+											<option value="none">未开启</option>
+											<option value="pending_confirm">待确认</option>
+											<option value="active">已订阅</option>
+											<option value="unsubscribed">已退订</option>
 										</select>
 									</label>
 								</div>

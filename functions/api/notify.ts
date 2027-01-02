@@ -130,7 +130,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 			ok: true,
 			notifyStatus: "unsubscribed",
 			optedOut: true,
-			message: "已退订该邮箱在本站的全部评论通知，后续不会再向此邮箱发信。",
+			message: "已退订本站全部评论通知。",
 		});
 	}
 
@@ -161,7 +161,7 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 		return json({
 			ok: true,
 			notifyStatus: "unsubscribed",
-			message: "已退订本条评论的邮件通知，并清除已保存的邮箱信息。",
+			message: "已退订本条评论通知。",
 		});
 	}
 
@@ -215,6 +215,6 @@ export async function onRequestPost(context: PagesContext): Promise<Response> {
 	return json({
 		ok: true,
 		notifyStatus: "active",
-		message: "确认成功，该条评论后续有新回复时会向你发送邮件通知（同一邮箱后续评论勾选通知将自动生效，无需重复确认）。",
+		message: "已确认接收通知。",
 	});
 }

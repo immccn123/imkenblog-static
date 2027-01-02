@@ -49,9 +49,7 @@ export function loadGitHubConfig(): GitHubConfig {
 export function saveGitHubConfig(config: GitHubConfig): void {
 	try {
 		localStorage.setItem(CONFIG_KEY, JSON.stringify(config));
-	} catch {
-		// Ignore quota errors
-	}
+	} catch {}
 }
 
 export function loadEditorPrefs(): EditorPrefs {
@@ -71,9 +69,7 @@ export function loadEditorPrefs(): EditorPrefs {
 export function saveEditorPrefs(prefs: EditorPrefs): void {
 	try {
 		localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
-	} catch {
-		// Ignore quota errors
-	}
+	} catch {}
 }
 
 export function loadAllDrafts(): Record<string, LocalDraft> {
@@ -92,9 +88,7 @@ export function saveDraft(draft: LocalDraft): Record<string, LocalDraft> {
 	all[draft.path] = draft;
 	try {
 		localStorage.setItem(DRAFTS_KEY, JSON.stringify(all));
-	} catch {
-		// Ignore quota errors
-	}
+	} catch {}
 	return all;
 }
 
@@ -103,18 +97,14 @@ export function removeDraft(path: string): Record<string, LocalDraft> {
 	delete all[path];
 	try {
 		localStorage.setItem(DRAFTS_KEY, JSON.stringify(all));
-	} catch {
-		// Ignore quota errors
-	}
+	} catch {}
 	return all;
 }
 
 export function clearAllDrafts(): void {
 	try {
 		localStorage.removeItem(DRAFTS_KEY);
-	} catch {
-		// Ignore errors
-	}
+	} catch {}
 }
 
 export function loadSavedPostPasswords(): Record<string, string> {
@@ -145,9 +135,7 @@ export function savePostPassword(
 	}
 	try {
 		localStorage.setItem(POST_PASSWORDS_KEY, JSON.stringify(all));
-	} catch {
-		// Ignore quota errors
-	}
+	} catch {}
 	return all;
 }
 

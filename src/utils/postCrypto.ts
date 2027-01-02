@@ -14,9 +14,9 @@ export interface EncryptedPostEnvelope {
 	parallelism: number;
 	cipher: "aes-256-gcm";
 	postId: string;
-	salt: string; // base64
-	iv: string; // base64
-	ciphertext: string; // unwrapped base64 (ciphertext + 16-byte GCM tag)
+	salt: string;
+	iv: string;
+	ciphertext: string;
 }
 
 interface EncryptedPostPayloadV1 {

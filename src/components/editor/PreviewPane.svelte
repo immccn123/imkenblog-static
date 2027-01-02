@@ -263,7 +263,6 @@
 				style="color: var(--vsc-muted);"
 			>
 				<p>预览</p>
-				<p class="mt-1 text-xs">在左侧输入内容即可预览</p>
 			</div>
 		{/if}
 	</div>
