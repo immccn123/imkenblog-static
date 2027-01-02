@@ -65,6 +65,16 @@ export interface OpenTab {
 	isNew: boolean;
 	loading: boolean;
 	error?: string;
+	/** Whether this post should be encrypted on commit */
+	encryptionEnabled?: boolean;
+	/** Current encryption password (kept in memory for active session) */
+	encryptionPassword?: string;
+	/** Whether to remember the password in local browser storage */
+	rememberPassword?: boolean;
+	/** True when remote file is encrypted and not yet unlocked in this tab */
+	encryptedLocked?: boolean;
+	/** Raw encrypted file content when unlocked from remote */
+	remoteCipherContent?: string;
 }
 
 export interface LocalDraft {
@@ -86,6 +96,7 @@ export interface ParsedFrontmatter {
 	tags: string[];
 	categories: string[];
 	draft: boolean;
+	encrypted?: boolean;
 	series?: {
 		name?: string;
 		description?: string;

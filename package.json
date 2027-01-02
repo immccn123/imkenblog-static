@@ -9,7 +9,9 @@
     "astro": "astro",
     "sync:r2": "node scripts/sync-r2.mjs",
     "sync:assets": "node scripts/sync-assets.mjs",
-    "uploads:r2": "node scripts/process-uploads.mjs"
+    "uploads:r2": "node scripts/process-uploads.mjs",
+    "post:encrypt": "node scripts/post-crypto.mjs encrypt",
+    "post:decrypt": "node scripts/post-crypto.mjs decrypt"
   },
   "dependencies": {
     "@astrojs/markdown-remark": "^7.4.0",
@@ -18,8 +20,10 @@
     "@astrojs/sitemap": "^3.7.8",
     "@astrojs/svelte": "^9.1.7",
     "@fontsource-variable/ibm-plex-sans": "^5.3.1",
+    "@noble/ciphers": "^2.5.0",
     "@tailwindcss/vite": "^4.3.5",
     "astro": "^7.5.3",
+    "hash-wasm": "^4.13.0",
     "katex": "^0.19.1",
     "svelte": "^5.63.0",
     "tailwindcss": "^4.3.5",

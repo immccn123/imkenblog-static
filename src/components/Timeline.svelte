@@ -70,6 +70,9 @@
 											>
 												{post.data.title}
 											</a>
+											{#if post.data.encrypted}
+												<span class="ml-1.5 font-sans text-xs text-[#888] dark:text-[#8f8983]">加密</span>
+											{/if}
 										</div>
 									</div>
 								</li>

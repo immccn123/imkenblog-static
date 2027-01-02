@@ -8,6 +8,12 @@ export interface RenderedMarkdown {
 	html: string;
 }
 
+export interface RenderedHeading {
+	depth: number;
+	slug: string;
+	text: string;
+}
+
 function unquoteYaml(val: string): string {
 	const trimmed = val.trim();
 	if (
@@ -134,6 +140,9 @@ export function parseFrontmatter(source: string): {
 				break;
 			case "draft":
 				fm.draft = val.toLowerCase() === "true";
+				break;
+			case "encrypted":
+				fm.encrypted = val.toLowerCase() === "true";
 				break;
 			case "tags":
 			case "categories":
@@ -615,4 +624,66 @@ export function renderMarkdownPreview(
 	const rawHtml = renderBlocks(body, localAssetMap, bodyStartLine, true);
 	const html = sanitizePreviewHtml(rawHtml);
 	return { frontmatter, bodyStartLine, html };
+}
+
+/**
+ * Render decrypted Markdown for the public blog article view:
+ * - Sanitized HTML (KaTeX, media:// rewrite, tables, code blocks, links)
+ * - Deduplicated heading IDs with blog-matching `#` anchor links
+ * - Extracted TOC headings list for SideBar.svelte
+ */
+export function renderDecryptedPostHtml(markdown: string): {
+	html: string;
+	headings: RenderedHeading[];
+} {
+	const rawHtml = renderBlocks(markdown, undefined, 1, false);
+	const cleanHtml = sanitizePreviewHtml(rawHtml);
+
+	if (typeof window === "undefined" || typeof DOMParser === "undefined") {
+		return { html: cleanHtml, headings: [] };
+	}
+
+	const parser = new DOMParser();
+	const doc = parser.parseFromString(cleanHtml, "text/html");
+	const headings: RenderedHeading[] = [];
+	const usedSlugs = new Map<string, number>();
+
+	for (const el of Array.from(doc.body.querySelectorAll("h1, h2, h3, h4, h5, h6"))) {
+		const depth = Number(el.tagName.slice(1));
+		const text = (el.textContent || "").trim();
+		const baseSlug = el.getAttribute("id") || slugify(text) || `section-${headings.length + 1}`;
+		const count = usedSlugs.get(baseSlug) || 0;
+		usedSlugs.set(baseSlug, count + 1);
+		const finalSlug = count === 0 ? baseSlug : `${baseSlug}-${count}`;
+
+		el.setAttribute("id", finalSlug);
+		headings.push({ depth, slug: finalSlug, text });
+
+		// Prepend matching `#` autolink anchor (styled by BlogPost.astro .icon.icon-link)
+		const anchor = doc.createElement("a");
+		anchor.setAttribute("aria-hidden", "true");
+		anchor.setAttribute("tabindex", "-1");
+		anchor.setAttribute("href", `#${finalSlug}`);
+		const icon = doc.createElement("span");
+		icon.className = "icon icon-link";
+		anchor.appendChild(icon);
+		el.insertBefore(anchor, el.firstChild);
+	}
+
+	// Ensure external links open safely in new tab like rehypeRewriteUrl
+	for (const a of Array.from(doc.body.querySelectorAll("a[href]"))) {
+		const href = a.getAttribute("href") || "";
+		if (/^https?:\/\//i.test(href)) {
+			a.setAttribute("target", "_blank");
+			a.setAttribute("rel", "noreferrer noopener");
+		}
+	}
+
+	for (const img of Array.from(doc.body.querySelectorAll("img"))) {
+		if (!img.hasAttribute("loading")) {
+			img.setAttribute("loading", "lazy");
+		}
+	}
+
+	return { html: doc.body.innerHTML, headings };
 }

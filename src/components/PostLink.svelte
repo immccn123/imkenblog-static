@@ -1,6 +1,7 @@
 <script lang="ts">
 	import MdiTag from "~icons/mdi/tag";
 	import MdiCollection from "~icons/mdi/collection";
+	import MdiLockOutline from "~icons/mdi/lock-outline";
 	import FormattedDate from "./FormattedDate.svelte";
 	import { generateDescriptionFromHtml } from "../utils/description";
 
@@ -11,11 +12,12 @@
 		tags: string[] = [],
 		header: string | undefined = undefined,
 		categories: string[] = [],
+		encrypted: boolean = false,
 		html: string = "";
 </script>
 
 <article class="post-link mb-6 border-b border-neutral-100 pb-6 pt-1 dark:border-neutral-800/80">
-	{#if header}
+	{#if header && !encrypted}
 		<a {href} class="mb-3 block">
 			<img
 				class="w-full"
@@ -62,9 +64,19 @@
 					<span class="text-neutral-400 dark:text-neutral-500">无分类</span>
 				{/if}
 			</div>
+			{#if encrypted}
+				<div class="inline-flex items-center gap-1 text-neutral-500 dark:text-neutral-400">
+					<MdiLockOutline class="shrink-0" />
+					<span class="font-sans text-xs">加密</span>
+				</div>
+			{/if}
 		</div>
 		<p class="mt-3 leading-relaxed text-content text-neutral-700 dark:text-[#cbc5be]">
-			{description ?? generateDescriptionFromHtml(html)}
+			{#if encrypted}
+				<span class="text-[#888] dark:text-[#8f8983]">加密文章，需输入密码查看。</span>
+			{:else}
+				{description ?? generateDescriptionFromHtml(html)}
+			{/if}
 		</p>
 	</div>
 </article>

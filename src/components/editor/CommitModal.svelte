@@ -175,6 +175,14 @@
 								<span style="color: var(--vsc-danger);">-{lineDiff.removed}</span>
 							</span>
 						</div>
+						{#if tab.encryptionEnabled}
+							<div
+								class="rounded px-2 py-1 text-[11px]"
+								style="background: var(--vsc-accent-soft); color: var(--vsc-accent);"
+							>
+								将使用 Argon2id + AES-256-GCM 加密后提交（Public 仓库仅存密文，正文与简介不会以明文推送）
+							</div>
+						{/if}
 					{/if}
 
 					{#if stagedAssets.length > 0}

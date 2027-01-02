@@ -33,13 +33,24 @@
 		loadAllStagedAssets,
 		loadEditorPrefs,
 		loadGitHubConfig,
+		loadSavedPostPasswords,
 		removeDraft,
+		removePostPassword,
 		removeStagedAsset,
 		saveDraft,
 		saveEditorPrefs,
 		saveGitHubConfig,
+		savePostPassword,
 		saveStagedAsset,
 	} from "./storage";
+	import {
+		applyEncryptedFrontmatter,
+		decryptFullDocument,
+		encryptFullDocument,
+		extractPostIdFromPath,
+		generateRandomPassword,
+		hasEncryptedBlock,
+	} from "../../utils/postCrypto";
 	import type {
 		AuthStatus,
 		CursorPosition,
@@ -58,6 +69,14 @@
 	let config = $state<GitHubConfig>({ ...DEFAULT_GITHUB_CONFIG });
 	let prefs = $state<EditorPrefs>({ ...DEFAULT_EDITOR_PREFS });
 	let drafts = $state<Record<string, LocalDraft>>({});
+	let savedPasswords = $state<Record<string, string>>({});
+
+	let unlockPasswordInput = $state("");
+	let unlockShowPassword = $state(false);
+	let unlockRememberPassword = $state(true);
+	let unlockBusy = $state(false);
+	let unlockError = $state("");
+	let barShowPassword = $state(false);
 
 	let remoteFiles = $state<RepoFileItem[]>([]);
 	let loadingFiles = $state(false);
@@ -111,7 +130,120 @@
 	let isResizingSplit = $state(false);
 
 	function isTabDirty(tab: OpenTab): boolean {
-		return tab.isNew || tab.content !== tab.remoteContent;
+		if (tab.encryptedLocked) return false;
+		const remoteWasEncrypted = Boolean(tab.remoteCipherContent);
+		const encryptionToggled = Boolean(tab.encryptionEnabled) !== remoteWasEncrypted;
+		return tab.isNew || tab.content !== tab.remoteContent || encryptionToggled;
+	}
+
+	function updateTabEncryption(path: string, patch: Partial<OpenTab>) {
+		tabs = tabs.map((t) => (t.path === path ? { ...t, ...patch } : t));
+	}
+
+	function toggleActiveEncryption(enabled: boolean) {
+		if (!activeTab) return;
+		const postId = extractPostIdFromPath(activeTab.path);
+		const existingSaved = savedPasswords[postId] ?? "";
+		updateTabEncryption(activeTab.path, {
+			encryptionEnabled: enabled,
+			encryptionPassword: enabled
+				? activeTab.encryptionPassword || existingSaved
+				: activeTab.encryptionPassword,
+			rememberPassword: enabled
+				? activeTab.rememberPassword ?? Boolean(existingSaved)
+				: activeTab.rememberPassword,
+		});
+	}
+
+	function handlePasswordInput(val: string) {
+		if (!activeTab) return;
+		const postId = extractPostIdFromPath(activeTab.path);
+		updateTabEncryption(activeTab.path, { encryptionPassword: val });
+		if (activeTab.rememberPassword) {
+			savedPasswords = val
+				? savePostPassword(postId, val)
+				: removePostPassword(postId);
+		}
+	}
+
+	function handleRememberPasswordToggle(checked: boolean) {
+		if (!activeTab) return;
+		const postId = extractPostIdFromPath(activeTab.path);
+		updateTabEncryption(activeTab.path, { rememberPassword: checked });
+		if (checked && activeTab.encryptionPassword) {
+			savedPasswords = savePostPassword(postId, activeTab.encryptionPassword);
+			pushToast("info", "密码已保存到当前浏览器", 2200);
+		} else if (!checked) {
+			savedPasswords = removePostPassword(postId);
+			pushToast("info", "已清除本机保存的密码", 2200);
+		}
+	}
+
+	function handleGeneratePassword() {
+		if (!activeTab) return;
+		const pwd = generateRandomPassword(16);
+		barShowPassword = true;
+		handlePasswordInput(pwd);
+		pushToast("success", "已生成 16 位随机密码", 2500);
+	}
+
+	async function handleUnlockActiveTab(e?: SubmitEvent) {
+		e?.preventDefault();
+		if (!activeTab || !activeTab.encryptedLocked || unlockBusy) return;
+		if (!unlockPasswordInput) {
+			unlockError = "请输入解密密码";
+			return;
+		}
+		unlockBusy = true;
+		unlockError = "";
+		const targetPath = activeTab.path;
+		const targetName = activeTab.name;
+		const postId = extractPostIdFromPath(targetPath);
+		const cipherDoc = activeTab.remoteCipherContent ?? activeTab.content;
+
+		try {
+			const decryptedDoc = await decryptFullDocument(
+				cipherDoc,
+				unlockPasswordInput,
+				postId,
+			);
+			if (unlockRememberPassword) {
+				savedPasswords = savePostPassword(postId, unlockPasswordInput);
+			}
+			const localDraft = drafts[targetPath];
+			const useDraft =
+				Boolean(localDraft) &&
+				!hasEncryptedBlock(localDraft.content) &&
+				localDraft.content !== decryptedDoc;
+
+			tabs = tabs.map((t) =>
+				t.path === targetPath
+					? {
+							...t,
+							encryptedLocked: false,
+							encryptionEnabled: true,
+							encryptionPassword: unlockPasswordInput,
+							rememberPassword: unlockRememberPassword,
+							remoteCipherContent: cipherDoc,
+							remoteContent: decryptedDoc,
+							content: useDraft ? localDraft.content : decryptedDoc,
+						}
+					: t,
+			);
+			unlockPasswordInput = "";
+			unlockError = "";
+			pushToast(
+				"success",
+				useDraft
+					? `已解密 ${targetName} 并恢复本地草稿`
+					: `已解密 ${targetName}`,
+			);
+			requestAnimationFrame(() => monacoHost?.focusEditor());
+		} catch (err) {
+			unlockError = err instanceof Error ? err.message : "密码错误或密文损坏";
+		} finally {
+			unlockBusy = false;
+		}
 	}
 
 	const activeTab = $derived(
@@ -411,17 +543,81 @@
 		syncState = "syncing";
 		try {
 			const remote = await getFileContent(effectiveConfig, item.path);
-			const useDraft = !forceRemote && localDraft && localDraft.content !== remote.content;
+			const isRemoteEncrypted = hasEncryptedBlock(remote.content);
+			const postId = extractPostIdFromPath(item.path);
 
-			const loadedTab: OpenTab = {
-				path: item.path,
-				name: item.name,
-				sha: remote.sha,
-				remoteContent: remote.content,
-				content: useDraft ? localDraft.content : remote.content,
-				isNew: false,
-				loading: false,
-			};
+			let loadedTab: OpenTab;
+			let restoredDraftNotice = false;
+			let autoUnlockedNotice = false;
+
+			if (isRemoteEncrypted) {
+				const savedPwd = savedPasswords[postId];
+				let decryptedDoc: string | null = null;
+				if (savedPwd) {
+					try {
+						decryptedDoc = await decryptFullDocument(remote.content, savedPwd, postId);
+					} catch {
+						decryptedDoc = null;
+					}
+				}
+
+				if (decryptedDoc !== null && savedPwd) {
+					const useDraft =
+						!forceRemote &&
+						Boolean(localDraft) &&
+						!hasEncryptedBlock(localDraft.content) &&
+						localDraft.content !== decryptedDoc;
+					restoredDraftNotice = useDraft;
+					autoUnlockedNotice = true;
+					loadedTab = {
+						path: item.path,
+						name: item.name,
+						sha: remote.sha,
+						remoteContent: decryptedDoc,
+						remoteCipherContent: remote.content,
+						content: useDraft ? localDraft.content : decryptedDoc,
+						isNew: false,
+						loading: false,
+						encryptionEnabled: true,
+						encryptionPassword: savedPwd,
+						rememberPassword: true,
+						encryptedLocked: false,
+					};
+				} else {
+					unlockPasswordInput = "";
+					unlockError = "";
+					loadedTab = {
+						path: item.path,
+						name: item.name,
+						sha: remote.sha,
+						remoteContent: remote.content,
+						remoteCipherContent: remote.content,
+						content: remote.content,
+						isNew: false,
+						loading: false,
+						encryptionEnabled: true,
+						encryptionPassword: "",
+						rememberPassword: true,
+						encryptedLocked: true,
+					};
+				}
+			} else {
+				const useDraft = !forceRemote && Boolean(localDraft) && localDraft.content !== remote.content;
+				restoredDraftNotice = useDraft;
+				loadedTab = {
+					path: item.path,
+					name: item.name,
+					sha: remote.sha,
+					remoteContent: remote.content,
+					content: useDraft ? localDraft.content : remote.content,
+					isNew: false,
+					loading: false,
+					encryptionEnabled: false,
+					encryptionPassword: "",
+					rememberPassword: false,
+					encryptedLocked: false,
+				};
+			}
 
 			tabs = tabs.map((t) => (t.path === item.path ? loadedTab : t));
 			// Also sync remoteFiles sha
@@ -432,7 +628,11 @@
 			if (forceRemote && localDraft) {
 				drafts = removeDraft(item.path);
 				pushToast("info", `已从 GitHub 重新拉取 ${item.name}`);
-			} else if (useDraft) {
+			} else if (autoUnlockedNotice && restoredDraftNotice) {
+				pushToast("info", `已自动解密 ${item.name} 并恢复本地草稿`);
+			} else if (autoUnlockedNotice) {
+				pushToast("info", `已使用本机保存的密码自动解密 ${item.name}`);
+			} else if (restoredDraftNotice) {
 				pushToast("info", `已自动恢复 ${item.name} 的本地草稿`);
 			}
 			syncState = "idle";
@@ -538,6 +738,14 @@
 			pushToast("info", "当前没有未提交的文章或静态资源变更。");
 			return;
 		}
+		if (activeTab?.encryptedLocked) {
+			pushToast("warning", "请先解密该文章后再编辑提交。");
+			return;
+		}
+		if (activeTab && isTabDirty(activeTab) && activeTab.encryptionEnabled && !activeTab.encryptionPassword?.trim()) {
+			pushToast("warning", "已开启文章加密，请先在上方填写加密密码。");
+			return;
+		}
 		if (!effectiveConfig.token.trim()) {
 			pushToast("warning", "请先登录 GitHub 或配置 Token。");
 			settingsOpen = true;
@@ -551,40 +759,71 @@
 		const assetsSnapshot = [...stagedAssetList];
 		const changes: BatchFileChange[] = [];
 
-		if (postTarget) {
-			changes.push({
-				path: postTarget.path,
-				action: "upsert",
-				encoding: "utf-8",
-				content: postTarget.content,
-			});
-		}
-
-		for (const asset of assetsSnapshot) {
-			if (asset.action === "delete") {
-				changes.push({
-					path: asset.path,
-					action: "delete",
-				});
-			} else {
-				changes.push({
-					path: asset.path,
-					action: "upsert",
-					encoding: "base64",
-					content: asset.contentBase64 ?? "",
-				});
-			}
-		}
-
-		if (changes.length === 0) {
-			commitModalOpen = false;
-			return;
-		}
-
 		committing = true;
 		syncState = "syncing";
 
+		let committedPostContent = "";
+		let committedPlainContent = "";
+		let committedPostEncrypted = false;
+
 		try {
+			if (postTarget) {
+				const postId = extractPostIdFromPath(postTarget.path);
+				if (postTarget.encryptionEnabled) {
+					const pwd = postTarget.encryptionPassword || "";
+					if (!pwd) {
+						throw new Error("已开启加密，请先填写加密密码");
+					}
+					committedPostContent = await encryptFullDocument(
+						postTarget.content,
+						pwd,
+						postId,
+					);
+					committedPlainContent = applyEncryptedFrontmatter(postTarget.content, true);
+					committedPostEncrypted = true;
+
+					if (postTarget.rememberPassword) {
+						savedPasswords = savePostPassword(postId, pwd);
+					} else {
+						savedPasswords = removePostPassword(postId);
+					}
+				} else {
+					committedPostContent = applyEncryptedFrontmatter(postTarget.content, false);
+					committedPlainContent = committedPostContent;
+					committedPostEncrypted = false;
+				}
+
+				changes.push({
+					path: postTarget.path,
+					action: "upsert",
+					encoding: "utf-8",
+					content: committedPostContent,
+				});
+			}
+
+			for (const asset of assetsSnapshot) {
+				if (asset.action === "delete") {
+					changes.push({
+						path: asset.path,
+						action: "delete",
+					});
+				} else {
+					changes.push({
+						path: asset.path,
+						action: "upsert",
+						encoding: "base64",
+						content: asset.contentBase64 ?? "",
+					});
+				}
+			}
+
+			if (changes.length === 0) {
+				commitModalOpen = false;
+				committing = false;
+				syncState = "idle";
+				return;
+			}
+
 			const res = await commitBatchChanges(effectiveConfig, {
 				message,
 				changes,
@@ -597,7 +836,11 @@
 						? {
 								...t,
 								sha: postSha,
-								remoteContent: postTarget.content,
+								content: committedPlainContent,
+								remoteContent: committedPlainContent,
+								remoteCipherContent: committedPostEncrypted
+									? committedPostContent
+									: undefined,
 								isNew: false,
 							}
 						: t,
@@ -609,7 +852,7 @@
 					name: postTarget.name,
 					path: postTarget.path,
 					sha: postSha,
-					size: new TextEncoder().encode(postTarget.content).length,
+					size: new TextEncoder().encode(committedPostContent).length,
 					postId: extractPostId(postTarget.name),
 				};
 				const existsInRemote = remoteFiles.some((f) => f.path === postTarget.path);
@@ -996,6 +1239,7 @@
 		config = loadGitHubConfig();
 		prefs = loadEditorPrefs();
 		drafts = loadAllDrafts();
+		savedPasswords = loadSavedPostPasswords();
 
 		// Auto-collapse sidebar on narrow viewports
 		if (window.innerWidth < 900 && prefs.sidebarOpen) {
@@ -1735,6 +1979,78 @@
 				</div>
 			{/if}
 
+			<!-- ENCRYPTION CONTROL BAR -->
+			{#if activeTab && !activeTab.loading && !activeTab.error && !activeTab.encryptedLocked}
+				{@const activePostId = extractPostIdFromPath(activeTab.path)}
+				{@const hasSavedPwd = Boolean(savedPasswords[activePostId])}
+				<div
+					class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1.5 border-b px-3 py-1.5 text-xs"
+					style="background: var(--vsc-sidebar); border-color: var(--vsc-border-subtle);"
+				>
+					<label
+						class="inline-flex cursor-pointer items-center gap-1.5 select-none"
+						style="color: var(--vsc-text-strong);"
+					>
+						<input
+							type="checkbox"
+							checked={Boolean(activeTab.encryptionEnabled)}
+							onchange={(e) =>
+								toggleActiveEncryption((e.currentTarget as HTMLInputElement).checked)}
+						/>
+						<span>加密文章</span>
+					</label>
+
+					{#if activeTab.encryptionEnabled}
+						<div class="flex items-center gap-1">
+							<input
+								type={barShowPassword ? "text" : "password"}
+								value={activeTab.encryptionPassword ?? ""}
+								oninput={(e) =>
+									handlePasswordInput((e.currentTarget as HTMLInputElement).value)}
+								placeholder="设置访问密码（必填）"
+								class="w-48 rounded border px-2 py-0.5 font-mono text-xs outline-none"
+								style="background: var(--vsc-input); border-color: var(--vsc-border); color: var(--vsc-text-strong);"
+							/>
+							<button
+								type="button"
+								class="rounded border px-1.5 py-0.5 text-[11px] hover:opacity-80"
+								style="border-color: var(--vsc-border); color: var(--vsc-muted);"
+								onclick={() => (barShowPassword = !barShowPassword)}
+							>
+								{barShowPassword ? "隐藏" : "显示"}
+							</button>
+							<button
+								type="button"
+								class="rounded border px-1.5 py-0.5 text-[11px] hover:opacity-80"
+								style="border-color: var(--vsc-border); color: var(--vsc-accent);"
+								onclick={handleGeneratePassword}
+							>
+								随机
+							</button>
+						</div>
+
+						<label
+							class="inline-flex cursor-pointer items-center gap-1 text-[11px] select-none"
+							style="color: var(--vsc-muted);"
+						>
+							<input
+								type="checkbox"
+								checked={Boolean(activeTab.rememberPassword)}
+								onchange={(e) =>
+									handleRememberPasswordToggle(
+										(e.currentTarget as HTMLInputElement).checked,
+									)}
+							/>
+							<span>本机保存密码{hasSavedPwd ? "（已存）" : ""}</span>
+						</label>
+
+						<span class="ml-auto hidden text-[11px] sm:inline" style="color: var(--vsc-muted);">
+							Argon2id + AES-256-GCM · 提交时自动加密
+						</span>
+					{/if}
+				</div>
+			{/if}
+
 			<!-- SPLIT EDITOR / PREVIEW CONTENT -->
 			{#if activeTab}
 				{#if activeTab.loading}
@@ -1769,6 +2085,59 @@
 						>
 							重新加载
 						</button>
+					</div>
+				{:else if activeTab.encryptedLocked}
+					<div class="flex flex-1 items-center justify-center p-6">
+						<form
+							class="w-full max-w-md space-y-3 rounded border p-5 text-xs"
+							style="background: var(--vsc-sidebar); border-color: var(--vsc-border);"
+							onsubmit={handleUnlockActiveTab}
+						>
+							<div class="text-sm font-semibold" style="color: var(--vsc-text-strong);">
+								解密编辑 {activeTab.name}
+							</div>
+							<p style="color: var(--vsc-muted);">
+								该文章已通过 Argon2id + AES-256-GCM 加密，请输入密码在本地解密后编辑。
+							</p>
+							<div class="flex items-center gap-1.5">
+								<input
+									type={unlockShowPassword ? "text" : "password"}
+									bind:value={unlockPasswordInput}
+									disabled={unlockBusy}
+									placeholder="输入文章密码"
+									class="flex-1 rounded border px-2.5 py-1.5 font-mono text-xs outline-none"
+									style="background: var(--vsc-input); border-color: var(--vsc-border); color: var(--vsc-text-strong);"
+								/>
+								<button
+									type="button"
+									class="rounded border px-2 py-1.5 text-[11px]"
+									style="border-color: var(--vsc-border); color: var(--vsc-muted);"
+									onclick={() => (unlockShowPassword = !unlockShowPassword)}
+								>
+									{unlockShowPassword ? "隐藏" : "显示"}
+								</button>
+							</div>
+							<label
+								class="inline-flex cursor-pointer items-center gap-1.5 select-none"
+								style="color: var(--vsc-muted);"
+							>
+								<input type="checkbox" bind:checked={unlockRememberPassword} disabled={unlockBusy} />
+								<span>在当前浏览器保存密码（下次打开自动解密）</span>
+							</label>
+							{#if unlockError}
+								<p style="color: var(--vsc-danger);">{unlockError}</p>
+							{/if}
+							<div class="flex items-center justify-end gap-2 pt-1">
+								<button
+									type="submit"
+									disabled={unlockBusy || !unlockPasswordInput}
+									class="rounded px-3.5 py-1.5 font-medium text-white disabled:opacity-45"
+									style="background: var(--vsc-accent-strong);"
+								>
+									{unlockBusy ? "解密中..." : "解密编辑"}
+								</button>
+							</div>
+						</form>
 					</div>
 				{:else}
 					<div

@@ -3,9 +3,12 @@ import { type CollectionEntry, getEntry } from "astro:content";
 
 import FormattedDate from "../components/FormattedDate.astro";
 import Comments from "../components/Comments.svelte";
+import EncryptedPostGate from "../components/EncryptedPostGate.svelte";
+import type { EncryptedPostEnvelope } from "../utils/postCrypto";
 
 import MdiTag from "~icons/mdi/tag";
 import MdiCollection from "~icons/mdi/collection";
+import MdiLockOutline from "~icons/mdi/lock-outline";
 
 import "katex/dist/katex.css";
 
@@ -18,16 +21,18 @@ type Props = {
 		posts: CollectionEntry<"blog">[];
 		description?: string;
 	};
+	encryptedEnvelope?: EncryptedPostEnvelope | null;
 };
 
 const {
 	post: {
-		data: { title, date, updatedDate, header, tags, categories },
+		data: { title, date, updatedDate, header, tags, categories, encrypted },
 		id: currentId,
 	},
 	next,
 	prev,
 	series,
+	encryptedEnvelope = null,
 } = Astro.props;
 const nextPost = next !== undefined ? await getEntry("blog", next) : next;
 const prevPost = prev !== undefined ? await getEntry("blog", prev) : prev;
@@ -44,7 +49,7 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || "";
 ---
 
 <article class="prose dark:prose-invert mx-auto">
-	{header && <img src={header} alt={`Header image of ${title}`} class="mt-0 mb-6 w-full" />}
+	{header && !encrypted && <img src={header} alt={`Header image of ${title}`} class="mt-0 mb-6 w-full" />}
 	<div class="mb-2 text-sm text-[#888] dark:text-[#8f8983]">
 		{updatedDate ? (
 			<>
@@ -98,6 +103,12 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || "";
 				))
 			)}
 		</div>
+		{encrypted && (
+			<div class="inline-flex items-center gap-1 text-neutral-500 dark:text-neutral-400">
+				<MdiLockOutline class="shrink-0" />
+				<span class="font-sans text-xs">加密</span>
+			</div>
+		)}
 	</div>
 
 	<div aria-hidden="true" class="not-prose mb-8 flex items-start">
@@ -138,7 +149,18 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || "";
 	)}
 
 	<div id="content">
-		<slot />
+		{encrypted ? (
+			<EncryptedPostGate
+				postId={currentId}
+				slug={`/archives/${currentId}`}
+				envelope={encryptedEnvelope}
+				commentsApiBase={commentsApiBase}
+				turnstileSiteKey={turnstileSiteKey}
+				client:load
+			/>
+		) : (
+			<slot />
+		)}
 	</div>
 </article>
 
@@ -225,12 +247,14 @@ const turnstileSiteKey = import.meta.env.PUBLIC_TURNSTILE_SITE_KEY || "";
 	</div>
 )}
 
-<Comments
-	slug={`/archives/${currentId}`}
-	apiBase={commentsApiBase}
-	turnstileSiteKey={turnstileSiteKey}
-	client:visible={{ rootMargin: "240px" }}
-/>
+{!encrypted && (
+	<Comments
+		slug={`/archives/${currentId}`}
+		apiBase={commentsApiBase}
+		turnstileSiteKey={turnstileSiteKey}
+		client:visible={{ rootMargin: "240px" }}
+	/>
+)}
 
 <style is:inline>
 	.prose {

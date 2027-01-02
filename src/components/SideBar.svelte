@@ -10,12 +10,43 @@
 
 	let hitokoto = "获取中...";
 	let activeSlug = "";
+	let dynamicHeadings: HeadingItem[] | null = null;
 	export let recentPosts: Awaited<ReturnType<typeof getRecentPosts>>;
 	export let headings: HeadingItem[] = [];
 	let klass: string = "";
 	export { klass as class };
 
-	$: tocHeadings = headings.filter((h) => h.depth >= 2 && h.depth <= 4);
+	$: effectiveHeadings = dynamicHeadings ?? headings;
+	$: tocHeadings = effectiveHeadings.filter((h) => h.depth >= 2 && h.depth <= 4);
+
+	let observer: IntersectionObserver | null = null;
+
+	function bindHeadingObserver(list: HeadingItem[]) {
+		observer?.disconnect();
+		observer = null;
+		if (list.length === 0 || typeof IntersectionObserver === "undefined") {
+			activeSlug = "";
+			return;
+		}
+		const targets = list
+			.map((h) => document.getElementById(h.slug))
+			.filter((el): el is HTMLElement => el !== null);
+		if (targets.length === 0) return;
+
+		activeSlug = targets[0].id;
+		observer = new IntersectionObserver(
+			(entries) => {
+				for (const entry of entries) {
+					if (entry.isIntersecting) {
+						activeSlug = entry.target.id;
+						break;
+					}
+				}
+			},
+			{ rootMargin: "-64px 0px -70% 0px", threshold: 0 }
+		);
+		for (const el of targets) observer.observe(el);
+	}
 
 	onMount(() => {
 		(async () => {
@@ -28,30 +59,29 @@
 			}
 		})();
 
-		if (tocHeadings.length === 0 || typeof IntersectionObserver === "undefined") {
-			return;
-		}
+		bindHeadingObserver(tocHeadings);
 
-		const targets = tocHeadings
-			.map((h) => document.getElementById(h.slug))
-			.filter((el): el is HTMLElement => el !== null);
-		if (targets.length === 0) return;
+		const onUnlocked = (ev: Event) => {
+			const detail = (ev as CustomEvent<{ headings?: HeadingItem[] }>).detail;
+			const next = Array.isArray(detail?.headings) ? detail.headings : [];
+			dynamicHeadings = next;
+			requestAnimationFrame(() => {
+				bindHeadingObserver(next.filter((h) => h.depth >= 2 && h.depth <= 4));
+			});
+		};
+		const onLocked = () => {
+			dynamicHeadings = [];
+			bindHeadingObserver([]);
+		};
 
-		activeSlug = targets[0].id;
-		const observer = new IntersectionObserver(
-			(entries) => {
-				for (const entry of entries) {
-					if (entry.isIntersecting) {
-						activeSlug = entry.target.id;
-						break;
-					}
-				}
-			},
-			{ rootMargin: "-64px 0px -70% 0px", threshold: 0 }
-		);
+		window.addEventListener("imken:post-unlocked", onUnlocked);
+		window.addEventListener("imken:post-locked", onLocked);
 
-		for (const el of targets) observer.observe(el);
-		return () => observer.disconnect();
+		return () => {
+			observer?.disconnect();
+			window.removeEventListener("imken:post-unlocked", onUnlocked);
+			window.removeEventListener("imken:post-locked", onLocked);
+		};
 	});
 </script>
 

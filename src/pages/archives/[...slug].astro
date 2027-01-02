@@ -5,6 +5,7 @@ import { render } from "astro:content";
 import Basic from "../../layouts/Basic.astro";
 import { generateDescriptionFromHtml } from "../../utils/description";
 import { getSeriesMap } from "../../utils/posts";
+import { parseEncryptedBlock } from "../../utils/postCrypto";
 
 export async function getStaticPaths() {
 	const posts = await getCollection("blog");
@@ -37,16 +38,23 @@ type Props = {
 };
 
 const { post, prev, next, series } = Astro.props;
-const { Content, headings } = await render(post);
+const isEncrypted = post.data.encrypted === true;
+const encryptedEnvelope = isEncrypted ? parseEncryptedBlock(post.body ?? "") : null;
+const rendered = isEncrypted ? null : await render(post);
+const Content = rendered?.Content;
+const headings = isEncrypted ? [] : (rendered?.headings ?? []);
+const pageDescription = isEncrypted
+	? "加密文章，需输入密码查看。"
+	: (post.data.description ??
+		generateDescriptionFromHtml(post.rendered?.html ?? "没有描述"));
 ---
 
 <Basic
 	title={post.data.title + " | Imken发电厂"}
-	description={post.data.description ??
-		generateDescriptionFromHtml(post.rendered?.html ?? "没有描述")}
+	description={pageDescription}
 	{headings}
 >
-	<BlogPost {post} {prev} {next} {series}>
-		<Content />
+	<BlogPost {post} {prev} {next} {series} {encryptedEnvelope}>
+		{!isEncrypted && Content && <Content />}
 	</BlogPost>
 </Basic>

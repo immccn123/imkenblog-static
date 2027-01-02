@@ -9,6 +9,7 @@ import type {
 const CONFIG_KEY = "imken_editor_github_config_v1";
 const PREFS_KEY = "imken_editor_prefs_v1";
 const DRAFTS_KEY = "imken_editor_drafts_v1";
+const POST_PASSWORDS_KEY = "imken_editor_post_passwords_v1";
 const STAGED_DB_NAME = "imken_editor_staged_assets_v1";
 const STAGED_STORE_NAME = "assets";
 
@@ -114,6 +115,51 @@ export function clearAllDrafts(): void {
 	} catch {
 		// Ignore errors
 	}
+}
+
+export function loadSavedPostPasswords(): Record<string, string> {
+	try {
+		const raw = localStorage.getItem(POST_PASSWORDS_KEY);
+		if (!raw) return {};
+		const parsed = JSON.parse(raw) as Record<string, unknown>;
+		if (!parsed || typeof parsed !== "object") return {};
+		const out: Record<string, string> = {};
+		for (const [k, v] of Object.entries(parsed)) {
+			if (typeof v === "string" && v) out[k] = v;
+		}
+		return out;
+	} catch {
+		return {};
+	}
+}
+
+export function savePostPassword(
+	postId: string,
+	password: string,
+): Record<string, string> {
+	const all = loadSavedPostPasswords();
+	if (password) {
+		all[postId] = password;
+	} else {
+		delete all[postId];
+	}
+	try {
+		localStorage.setItem(POST_PASSWORDS_KEY, JSON.stringify(all));
+	} catch {
+		// Ignore quota errors
+	}
+	return all;
+}
+
+export function removePostPassword(postId: string): Record<string, string> {
+	const all = loadSavedPostPasswords();
+	delete all[postId];
+	try {
+		localStorage.setItem(POST_PASSWORDS_KEY, JSON.stringify(all));
+	} catch {
+		// Ignore errors
+	}
+	return all;
 }
 
 function openStagedDb(): Promise<IDBDatabase | null> {

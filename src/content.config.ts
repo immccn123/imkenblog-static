@@ -16,6 +16,7 @@ const blog = defineCollection({
 		tags: z.array(z.string()).default([]),
 		categories: z.array(z.string()).default([]),
 		draft: z.boolean().default(false),
+		encrypted: z.boolean().default(false),
 		series: z.object({
 			name: z.string().optional(),
 			description: z.string().optional(),
