@@ -1,16 +1,14 @@
 <script lang="ts">
-	import { onMount, tick } from "svelte";
+	import { onMount } from "svelte";
 	import Comments from "./Comments.svelte";
-	import { renderDecryptedPostHtml } from "./editor/preview";
-	import { highlightCodeBlocksInContainer } from "../utils/clientShiki";
 	import {
-		decryptPostMarkdown,
-		type EncryptedPostEnvelope,
+		decryptRenderedPost,
+		type RenderedEncryptedEnvelope,
 	} from "../utils/postCrypto";
 
 	export let postId: string;
 	export let slug: string;
-	export let envelope: EncryptedPostEnvelope | null;
+	export let envelope: RenderedEncryptedEnvelope | null;
 	export let commentsApiBase: string = "/api";
 	export let turnstileSiteKey: string = "";
 
@@ -27,7 +25,6 @@
 
 	let unlocked = false;
 	let renderedHtml = "";
-	let contentEl: HTMLDivElement | null = null;
 
 	function readEditorSavedPassword(id: string): string | null {
 		try {
@@ -54,8 +51,7 @@
 		if (!silent) errorMsg = "";
 
 		try {
-			const markdown = await decryptPostMarkdown(envelope, pwd, postId);
-			const { html, headings } = renderDecryptedPostHtml(markdown);
+			const { html, headings } = await decryptRenderedPost(envelope, pwd, postId);
 			renderedHtml = html;
 			unlocked = true;
 
@@ -71,11 +67,6 @@
 					detail: { postId, headings },
 				})
 			);
-
-			await tick();
-			if (contentEl) {
-				void highlightCodeBlocksInContainer(contentEl);
-			}
 			return true;
 		} catch (err) {
 			if (!silent) {
@@ -135,7 +126,7 @@
 		</button>
 	</div>
 
-	<div class="epg-content" bind:this={contentEl}>
+	<div class="epg-content">
 		{@html renderedHtml}
 	</div>
 
@@ -343,33 +334,6 @@
 	.epg-relock-btn:hover {
 		outline: 1px dotted currentColor;
 		outline-offset: 2px;
-	}
-
-	/* Code block styling for client-decrypted Markdown */
-	.epg-content :global(.preview-code-wrap) {
-		margin: 1rem 0;
-	}
-
-	.epg-content :global(.preview-code-lang) {
-		font-family: var(--font-sans);
-		font-size: 0.75rem;
-		color: #888;
-		margin-bottom: 0.2rem;
-	}
-
-	.epg-content :global(.preview-code-wrap pre) {
-		margin: 0;
-		padding: 0.85rem 1rem;
-		background: var(--color-surface);
-		border: 1px solid #c9717e;
-		border-radius: 0;
-		overflow-x: auto;
-	}
-
-	.epg-content :global(.preview-code-wrap pre code) {
-		background: transparent;
-		padding: 0;
-		color: inherit;
 	}
 
 	@media (prefers-color-scheme: dark) {

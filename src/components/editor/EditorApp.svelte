@@ -51,6 +51,10 @@
 		generateRandomPassword,
 		hasEncryptedBlock,
 	} from "../../utils/postCrypto";
+	import { POST_BUILD_PUBLIC_KEY } from "../../consts";
+
+	const buildPublicKey =
+		import.meta.env.PUBLIC_POST_BUILD_PUBLIC_KEY || POST_BUILD_PUBLIC_KEY;
 	import type {
 		AuthStatus,
 		CursorPosition,
@@ -778,6 +782,7 @@
 						postTarget.content,
 						pwd,
 						postId,
+						buildPublicKey,
 					);
 					committedPlainContent = applyEncryptedFrontmatter(postTarget.content, true);
 					committedPostEncrypted = true;

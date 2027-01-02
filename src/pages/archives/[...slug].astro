@@ -5,7 +5,7 @@ import { render } from "astro:content";
 import Basic from "../../layouts/Basic.astro";
 import { generateDescriptionFromHtml } from "../../utils/description";
 import { getSeriesMap } from "../../utils/posts";
-import { parseEncryptedBlock } from "../../utils/postCrypto";
+import { compileEncryptedPostForBuild } from "../../utils/encryptedPostBuild";
 
 export async function getStaticPaths() {
 	const posts = await getCollection("blog");
@@ -39,7 +39,9 @@ type Props = {
 
 const { post, prev, next, series } = Astro.props;
 const isEncrypted = post.data.encrypted === true;
-const encryptedEnvelope = isEncrypted ? parseEncryptedBlock(post.body ?? "") : null;
+const encryptedEnvelope = isEncrypted
+	? await compileEncryptedPostForBuild(post.id, post.body ?? "")
+	: null;
 const rendered = isEncrypted ? null : await render(post);
 const Content = rendered?.Content;
 const headings = isEncrypted ? [] : (rendered?.headings ?? []);
